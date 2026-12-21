@@ -6,6 +6,7 @@ import {
   compareVersions,
   fetchPublishedVersion,
   nativeAppVersion,
+  nativeBridge,
 } from '../lib/version'
 import { Icon, PageHeader, useToast } from '../components/ui'
 
@@ -34,12 +35,26 @@ export default function Settings() {
       const apkVersion = published.apkVersion ?? published.version
       if (compareVersions(apkVersion, nativeVersion) > 0) {
         setUpdateState('downloading')
-        setUpdateMessage(
-          `Nova versão do app v${apkVersion} encontrada${published.notes ? ` — ${published.notes}` : ''}. Baixando… quando o download terminar, abra o arquivo baixado e instale por cima do app atual.`,
-        )
-        toast(`Baixando a v${apkVersion}… abra o arquivo baixado para instalar.`, 'info')
-        await new Promise((resolve) => setTimeout(resolve, 900))
-        window.location.href = published.apkUrl ?? APK_DOWNLOAD_URL
+        const apkUrl = published.apkUrl ?? APK_DOWNLOAD_URL
+        const bridge = nativeBridge()
+        if (bridge) {
+          // Atualização automática: o próprio app baixa e abre o
+          // instalador ao concluir, sem sair para o navegador.
+          setUpdateMessage(
+            `Nova versão do app v${apkVersion} encontrada${published.notes ? ` — ${published.notes}` : ''}. Baixando dentro do app… a instalação abre sozinha quando terminar; é só tocar em Instalar.`,
+          )
+          toast('Baixando a atualização… a instalação abre sozinha quando terminar.', 'info')
+          bridge.update(apkUrl)
+        } else {
+          // App antigo, sem ponte nativa: baixa o arquivo (última vez
+          // assim; a partir da v1.2.0 a atualização é automática).
+          setUpdateMessage(
+            `Nova versão do app v${apkVersion} encontrada${published.notes ? ` — ${published.notes}` : ''}. Baixando… quando o download terminar, abra o arquivo baixado e instale por cima do app atual.`,
+          )
+          toast(`Baixando a v${apkVersion}… abra o arquivo baixado para instalar.`, 'info')
+          await new Promise((resolve) => setTimeout(resolve, 900))
+          window.location.href = apkUrl
+        }
       } else {
         setUpdateState('current')
         setUpdateMessage(`Você já está na versão mais recente do app (v${nativeVersion}).`)
@@ -108,9 +123,10 @@ export default function Settings() {
               </div>
             </div>
             <p className="muted" style={{ marginBottom: 16 }}>
-              Toque em <strong>Atualizar</strong> e o app verifica se há uma versão nova. Se
-              houver, ele baixa o arquivo da versão nova no celular — aí é só abrir o arquivo
-              baixado e instalar por cima, sem perder sua conta nem sua biblioteca.
+              Toque em <strong>Atualizar</strong> e o app cuida de tudo: verifica se há uma
+              versão nova, baixa dentro do próprio app e abre a instalação sozinho — você só
+              toca em <strong>Instalar</strong> no final (o Android exige esse toque). Sua conta
+              e sua biblioteca ficam intactas.
             </p>
 
             {updateMessage && (

@@ -4,10 +4,12 @@
 // publicada. Dentro do app (APK WebView), o botão "Atualizar" em
 // Configurações compara a versão nativa instalada (anunciada no
 // User-Agent como "MediaTracklyApp/<versão>") com `apkVersion` de
-// /version.json e, se houver APK novo, baixa o arquivo para instalar
-// por cima. Na web, Configurações só oferece o download do APK.
+// /version.json e, se houver APK novo, chama a ponte nativa
+// (window.MediaTracklyNative.update), que baixa o APK dentro do
+// próprio app e abre o instalador sozinha ao concluir — sem sair
+// para o navegador. Na web, Configurações só oferece o download.
 
-export const APP_VERSION = '1.1.1'
+export const APP_VERSION = '1.2.0'
 
 export const APK_DOWNLOAD_URL = '/MediaTrackly.apk'
 
@@ -55,4 +57,16 @@ export async function fetchPublishedVersion(): Promise<PublishedVersion> {
     apkVersion: data.apkVersion,
     apkUrl: data.apkUrl,
   }
+}
+
+interface MediaTracklyNative {
+  update: (apkUrl: string) => void
+  version?: () => string
+}
+
+/** Ponte nativa do app Android (v1.2.0+); null na web ou app antigo. */
+export function nativeBridge(): MediaTracklyNative | null {
+  const bridge = (window as unknown as { MediaTracklyNative?: MediaTracklyNative })
+    .MediaTracklyNative
+  return bridge && typeof bridge.update === 'function' ? bridge : null
 }

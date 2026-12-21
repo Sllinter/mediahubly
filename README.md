@@ -50,15 +50,20 @@ npm run dev
 - Design responsivo: navegação lateral no desktop e barra inferior no
   celular; tema escuro com toasts, skeletons e estados vazios
 
-## App Android e atualização (v1.1.0)
+## App Android e atualização automática (v1.2.0)
 
 A atualização é do **app Android**, não da web (a web é sempre a versão
 publicada). O APK (fonte em `android-apk/`, WebView em tela cheia) anuncia
 `MediaTracklyApp/<versão>` no User-Agent; dentro do app, **Configurações →
 Atualização do app → Atualizar** compara a versão instalada com `apkVersion`
-de `/version.json` (buscado sem cache) e, se houver versão nova, baixa o APK
-de `apkUrl` no celular para instalar por cima (mesma assinatura, sem perder
-conta/biblioteca). Na web, Configurações mostra **App Android → Baixar app
+de `/version.json` (buscado sem cache) e, se houver versão nova, chama a
+ponte nativa `MediaTracklyNative.update(apkUrl)`: o próprio app baixa o APK
+via DownloadManager (com notificação) e abre o instalador sozinho ao
+concluir — sem sair para o navegador; o usuário só toca em **Instalar** no
+final, toque que o Android exige. Mesma assinatura, instala por cima sem
+perder conta/biblioteca. Na primeira atualização pode ser preciso permitir
+"instalar apps desconhecidos" para o MediaTrackly; o app abre essa tela e,
+ao voltar, a instalação continua sozinha. Na web, Configurações mostra **App Android → Baixar app
 Android (APK)**, apontando para `/MediaTrackly.apk` (hospedado junto do site,
 pois o repositório é privado). Para publicar uma versão nova do app: suba
 `versionCode`/`versionName` e o User-Agent no `android-apk/`, gere o APK,
