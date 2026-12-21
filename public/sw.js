@@ -1,10 +1,16 @@
-// Service worker mínimo: permite instalar o app e abre rápido.
-// Não cacheia dados do Supabase; a rede é sempre a fonte da verdade.
-const CACHE = 'mediatrackly-v1'
+// Service worker do MediaTrackly (v2).
+// Regras para a autoatualização funcionar:
+// - Navegação (index.html): sempre rede primeiro; cache só como reserva offline.
+// - /version.json e /sw.js: nunca cachear — a checagem de versão precisa ser fresca.
+// - Assets com hash (/assets/*): cache primeiro (o nome muda a cada build).
+// - Dados do Supabase e outras origens: nunca interceptar.
+const CACHE = 'mediatrackly-v2'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(['/', '/manifest.webmanifest'])),
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(['/manifest.webmanifest', '/icons/icon-192.png'])),
   )
   self.skipWaiting()
 })
@@ -24,20 +30,36 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
 
-  // Navegação: rede primeiro, cache como reserva.
-  if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(() => caches.match('/')))
+  // Versão e o próprio SW: sempre da rede, sem cache.
+  if (url.pathname === '/version.json' || url.pathname === '/sw.js') {
+    event.respondWith(fetch(request, { cache: 'no-store' }))
     return
   }
 
-  // Assets estáticos: cache primeiro.
+  // Navegação: rede primeiro (HTML novo a cada deploy), cache como reserva.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          const copy = response.clone()
+          caches.open(CACHE).then((cache) => cache.put('/', copy))
+          return response
+        })
+        .catch(() => caches.match('/')),
+    )
+    return
+  }
+
+  // Assets estáticos com hash e ícones: cache primeiro.
   event.respondWith(
     caches.match(request).then(
       (cached) =>
         cached ??
         fetch(request).then((response) => {
-          const copy = response.clone()
-          caches.open(CACHE).then((cache) => cache.put(request, copy))
+          if (response.ok) {
+            const copy = response.clone()
+            caches.open(CACHE).then((cache) => cache.put(request, copy))
+          }
           return response
         }),
     ),

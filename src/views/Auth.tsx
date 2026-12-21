@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { APP_VERSION } from '../lib/version'
 
 type Mode = 'login' | 'signup' | 'reset' | 'new-password'
 
@@ -58,50 +59,63 @@ export default function Auth({ recovery }: { recovery: boolean }) {
   }
 
   return (
-    <main className="center">
-      <form className="card" onSubmit={submit}>
-        <h1>MediaTrackly</h1>
-        <p>
-          {mode === 'login' && 'Entre com a conta que você já tinha no app.'}
-          {mode === 'signup' && 'Crie sua conta para montar sua biblioteca.'}
-          {mode === 'reset' && 'Informe seu e-mail para receber o link de redefinição.'}
-          {mode === 'new-password' && 'Defina sua nova senha.'}
-        </p>
+    <main className="center-screen">
+      <form className="auth-card" onSubmit={submit}>
+        <div className="auth-brand">
+          <span className="brand-mark" aria-hidden="true">
+            M
+          </span>
+          <h1>MediaTrackly</h1>
+          <p>
+            {mode === 'login' && 'Sua biblioteca de filmes, séries, livros e jogos te espera.'}
+            {mode === 'signup' && 'Crie sua conta e comece a montar sua biblioteca.'}
+            {mode === 'reset' && 'Informe seu e-mail para receber o link de redefinição.'}
+            {mode === 'new-password' && 'Defina sua nova senha.'}
+          </p>
+        </div>
 
         {mode === 'signup' && (
-          <label>
+          <label className="field">
             Nome
-            <input value={name} onChange={(e) => setName(e.target.value)} required />
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
+              required
+            />
           </label>
         )}
         {mode !== 'new-password' && (
-          <label>
+          <label className="field">
             E-mail
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              placeholder="voce@exemplo.com"
               required
             />
           </label>
         )}
         {mode !== 'reset' && (
-          <label>
+          <label className="field">
             Senha
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               required
               minLength={6}
             />
           </label>
         )}
 
-        {error && <p className="error">{error}</p>}
-        {notice && <p className="notice">{notice}</p>}
+        {error && <p className="error-text">{error}</p>}
+        {notice && <p className="notice-text">{notice}</p>}
 
-        <button type="submit" disabled={busy} className="primary">
+        <button type="submit" disabled={busy} className="btn btn-primary btn-block">
           {busy
             ? 'Aguarde…'
             : mode === 'login'
@@ -116,20 +130,24 @@ export default function Auth({ recovery }: { recovery: boolean }) {
         <div className="auth-links">
           {mode === 'login' && (
             <>
-              <button type="button" className="link" onClick={() => setMode('signup')}>
+              <button type="button" className="link-btn" onClick={() => setMode('signup')}>
                 Criar conta
               </button>
-              <button type="button" className="link" onClick={() => setMode('reset')}>
+              <button type="button" className="link-btn" onClick={() => setMode('reset')}>
                 Esqueci minha senha
               </button>
             </>
           )}
           {mode !== 'login' && mode !== 'new-password' && (
-            <button type="button" className="link" onClick={() => setMode('login')}>
+            <button type="button" className="link-btn" onClick={() => setMode('login')}>
               Voltar para entrar
             </button>
           )}
         </div>
+
+        <p className="muted small" style={{ textAlign: 'center' }}>
+          v{APP_VERSION}
+        </p>
       </form>
     </main>
   )
