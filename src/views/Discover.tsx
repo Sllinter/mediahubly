@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { MOVIE_SEARCH_AVAILABLE, searchMedia, type SearchResult } from '../lib/search'
+import { movieSearchAvailable, searchMedia, type SearchResult } from '../lib/search'
 import { MEDIA_LABELS, MEDIA_STATUSES, MEDIA_TABLES, type MediaKind } from '../lib/types'
 
 const KINDS = Object.keys(MEDIA_TABLES) as MediaKind[]
@@ -89,7 +89,7 @@ export default function Discover({ userId }: { userId: string }) {
     setManualCover('')
   }
 
-  const searchUnavailable = kind === 'movies' && !MOVIE_SEARCH_AVAILABLE
+  const searchUnavailable = kind === 'movies' && !movieSearchAvailable()
 
   return (
     <section>
@@ -119,10 +119,10 @@ export default function Discover({ userId }: { userId: string }) {
 
       {searchUnavailable ? (
         <p className="muted">
-          A busca de filmes usa OMDb ou TMDB e precisa de uma chave gratuita no arquivo{' '}
-          <code>.env.local</code> (<code>VITE_OMDB_API_KEY</code> ou{' '}
-          <code>VITE_TMDB_API_KEY</code>). Enquanto isso, cadastre o filme manualmente abaixo —
-          séries, livros e jogos já têm busca funcionando sem chave.
+          A busca de filmes usa o TMDB: cole sua chave gratuita em{' '}
+          <strong>Configurações → Integrações → TMDB</strong> para ativá-la. Enquanto isso,
+          cadastre o filme manualmente abaixo — séries, livros e jogos já têm busca funcionando
+          sem chave.
         </p>
       ) : (
         <form className="toolbar" onSubmit={search}>

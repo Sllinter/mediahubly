@@ -181,3 +181,9 @@ select, textarea {
 .avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; background: #1e242e; }
 .avatar.placeholder { display: grid; place-items: center; font-size: 1.8rem; color: #5b6572; }
 code { background: #1e242e; padding: 0.1rem 0.3rem; border-radius: 4px; }
+.integration { border-top: 1px solid #262b33; padding-top: 1rem; margin-top: 1rem; }
+.integration h3 { margin: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.badge {
+  font-size: 0.75rem; padding: 0.15rem 0.55rem; border-radius: 999px;
+  background: #173d22; color: #8be28b; border: 1px solid #245c34;
+}

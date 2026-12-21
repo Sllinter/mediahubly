@@ -7,8 +7,9 @@ import Discover from './views/Discover'
 import Feed from './views/Feed'
 import Lists from './views/Lists'
 import ProfileView from './views/Profile'
+import Settings from './views/Settings'
 
-type View = 'library' | 'discover' | 'feed' | 'lists' | 'profile'
+type View = 'library' | 'discover' | 'feed' | 'lists' | 'profile' | 'settings'
 
 const VIEWS: { id: View; label: string }[] = [
   { id: 'library', label: 'Biblioteca' },
@@ -16,6 +17,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: 'feed', label: 'Feed' },
   { id: 'lists', label: 'Listas' },
   { id: 'profile', label: 'Perfil' },
+  { id: 'settings', label: 'Configurações' },
 ]
 
 export default function App() {
@@ -80,6 +82,7 @@ export default function App() {
       {view === 'feed' && <Feed userId={userId} />}
       {view === 'lists' && <Lists userId={userId} />}
       {view === 'profile' && <ProfileView userId={userId} />}
+      {view === 'settings' && <Settings />}
     </main>
   )
 }

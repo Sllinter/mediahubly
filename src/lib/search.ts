@@ -101,7 +101,7 @@ export async function searchMedia(kind: MediaKind, query: string): Promise<Searc
     }))
   }
 
-  const tmdbKey = import.meta.env.VITE_TMDB_API_KEY as string | undefined
+  const tmdbKey = getTmdbApiKey()
   if (tmdbKey) {
     const res = await fetch(
       `https://api.themoviedb.org/3/search/movie?api_key=${tmdbKey}&language=pt-BR&query=${q}`,
@@ -127,6 +127,20 @@ export async function searchMedia(kind: MediaKind, query: string): Promise<Searc
   return []
 }
 
-export const MOVIE_SEARCH_AVAILABLE = Boolean(
-  import.meta.env.VITE_OMDB_API_KEY || import.meta.env.VITE_TMDB_API_KEY,
-)
+const TMDB_KEY_STORAGE = 'mediatrackly.tmdb_api_key'
+
+// A chave salva em Configurações > Integrações tem prioridade sobre a do .env.
+export function getTmdbApiKey(): string | null {
+  const saved = localStorage.getItem(TMDB_KEY_STORAGE)
+  if (saved) return saved
+  return (import.meta.env.VITE_TMDB_API_KEY as string | undefined) ?? null
+}
+
+export function setTmdbApiKey(key: string | null) {
+  if (key) localStorage.setItem(TMDB_KEY_STORAGE, key)
+  else localStorage.removeItem(TMDB_KEY_STORAGE)
+}
+
+export function movieSearchAvailable(): boolean {
+  return Boolean(import.meta.env.VITE_OMDB_API_KEY || getTmdbApiKey())
+}
