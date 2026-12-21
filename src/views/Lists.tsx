@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import {
   MEDIA_LABELS,
   MEDIA_TABLES,
+  MEDIA_TYPE,
+  kindFromMediaType,
   mediaCover,
   mediaTitle,
   type MediaKind,
@@ -131,16 +133,31 @@ export default function Lists({ userId }: { userId: string }) {
     const rows = (data ?? []) as ListItem[]
     setItems(rows)
     const found: Record<string, MediaRow> = {}
+    // 1) Resolve pelo media_type (mapa explícito + legados como 'serie').
     await Promise.all(
       KINDS.map(async (k) => {
         const ids = rows
-          .filter((r) => r.media_type === k.slice(0, -1) || r.media_type === k)
+          .filter((r) => kindFromMediaType(r.media_type) === k)
           .map((r) => r.media_entry_id)
         if (ids.length === 0) return
         const { data: media } = await supabase.from(MEDIA_TABLES[k]).select('*').in('id', ids)
         for (const row of (media ?? []) as MediaRow[]) found[row.id] = row
       }),
     )
+    // 2) Fallback: ids não resolvidos são buscados nas 4 tabelas,
+    // para nunca mostrar "Item" genérico se a mídia existir.
+    const unresolved = rows.map((r) => r.media_entry_id).filter((id) => !found[id])
+    if (unresolved.length > 0) {
+      await Promise.all(
+        KINDS.map(async (k) => {
+          const { data: media } = await supabase
+            .from(MEDIA_TABLES[k])
+            .select('*')
+            .in('id', unresolved)
+          for (const row of (media ?? []) as MediaRow[]) found[row.id] = row
+        }),
+      )
+    }
     setMediaById(found)
   }, [])
 
@@ -166,7 +183,7 @@ export default function Lists({ userId }: { userId: string }) {
     const { error } = await supabase.from('custom_list_items').insert({
       list_id: open.id,
       media_entry_id: row.id,
-      media_type: kind.slice(0, -1),
+      media_type: MEDIA_TYPE[kind],
     })
     if (error) {
       toast('Não consegui adicionar à lista.', 'error')
@@ -190,6 +207,153 @@ export default function Lists({ userId }: { userId: string }) {
     const q = libraryQuery.trim().toLowerCase()
     return library.filter((row) => mediaTitle(row).toLowerCase().includes(q))
   }, [library, libraryQuery])
+
+  const openPanel = open ? (
+      <div className="card stack" style={{ marginTop: 18 }}>
+        <div className="row">
+          <h3 style={{ margin: 0 }}>{open.name}</h3>
+          <span className="muted small">
+            {items.length} {items.length === 1 ? 'item' : 'itens'}
+          </span>
+          <span className="spacer" />
+          <button type="button" className="icon-btn" onClick={() => setOpen(null)} aria-label="Fechar lista">
+            <Icon name="x" size={18} />
+          </button>
+        </div>
+
+        {items.length === 0 ? (
+          <EmptyState
+            icon="list"
+            title="Lista vazia"
+            message="Adicione itens da sua biblioteca logo abaixo."
+          />
+        ) : (
+          <ul className="simple-list">
+            {items.map((item) => {
+              const media = mediaById[item.media_entry_id]
+              const cover = media ? mediaCover(media) : null
+              return (
+                <li key={item.id} className="simple-item">
+                  {cover ? (
+                    <img src={cover} alt="" loading="lazy" />
+                  ) : (
+                    <span className="no-cover">
+                      {(media ? mediaTitle(media) : 'I').slice(0, 1)}
+                    </span>
+                  )}
+                  <span className="grow">
+                    <strong>{media ? mediaTitle(media) : 'Item'}</strong>
+                    <span className="media-meta">
+                      {kindFromMediaType(item.media_type) ? MEDIA_LABELS[kindFromMediaType(item.media_type)!] : ''}
+                      {media?.year ? ` · ${media.year}` : ''}
+                    </span>
+                  </span>
+                  {media && <StatusChip status={media.status} />}
+                  {media && <RatingBadge rating={media.user_rating} />}
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => removeItem(item)}
+                    aria-label={`Remover ${media ? mediaTitle(media) : 'item'} da lista`}
+                  >
+                    <Icon name="x" size={16} />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+
+        <h3 className="section-title" style={{ margin: '8px 0 0' }}>
+          <Icon name="plus" size={19} />
+          Adicionar da biblioteca
+        </h3>
+
+        <nav className="segmented" aria-label="Tipo de mídia" style={{ marginBottom: 12 }}>
+          {KINDS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              className={k === kind ? 'active' : ''}
+              aria-pressed={k === kind}
+              onClick={() => {
+                setKind(k)
+                setShowCount(ADD_PAGE)
+              }}
+            >
+              <Icon name={KIND_ICONS[k]} size={16} />
+              {MEDIA_LABELS[k]}
+            </button>
+          ))}
+        </nav>
+
+        <div className="search-box">
+          <Icon name="search" size={17} />
+          <input
+            placeholder={`Buscar em ${MEDIA_LABELS[kind].toLowerCase()}…`}
+            value={libraryQuery}
+            onChange={(e) => {
+              setLibraryQuery(e.target.value)
+              setShowCount(ADD_PAGE)
+            }}
+            aria-label="Buscar na biblioteca"
+          />
+        </div>
+
+        {libraryVisible.length === 0 ? (
+          <p className="muted small">
+            Nada em {MEDIA_LABELS[kind]} para adicionar
+            {libraryQuery ? ` com "${libraryQuery}"` : ''}.
+          </p>
+        ) : (
+          <>
+            <ul className="simple-list">
+              {libraryVisible.slice(0, showCount).map((row) => {
+                const cover = mediaCover(row)
+                const already = inList.has(row.id)
+                return (
+                  <li key={row.id} className="simple-item">
+                    {cover ? (
+                      <img src={cover} alt="" loading="lazy" />
+                    ) : (
+                      <span className="no-cover">{mediaTitle(row).slice(0, 1)}</span>
+                    )}
+                    <span className="grow">
+                      <strong>{mediaTitle(row)}</strong>
+                      <span className="media-meta">
+                        {row.status ?? ''}
+                        {row.year ? ` · ${row.year}` : ''}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className={`btn btn-sm${already ? '' : ' btn-primary'}`}
+                      onClick={() => addItem(row)}
+                      disabled={already}
+                    >
+                      <Icon name={already ? 'check' : 'plus'} size={15} />
+                      {already ? 'Na lista' : 'Adicionar'}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            {libraryVisible.length > showCount && (
+              <div className="load-more" style={{ marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setShowCount((c) => c + ADD_PAGE)}
+                >
+                  Mostrar mais ({libraryVisible.length - showCount} restantes)
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    
+  ) : null
 
   return (
     <section>
@@ -244,7 +408,7 @@ export default function Lists({ userId }: { userId: string }) {
       ) : (
         <ul className="list-grid">
           {lists.map((list) => (
-            <li key={list.id}>
+            <li key={list.id} style={open?.id === list.id ? { gridColumn: '1 / -1' } : undefined}>
               <div className="card list-card">
                 <span className="list-icon">
                   <Icon name="list" size={22} />
@@ -274,156 +438,12 @@ export default function Lists({ userId }: { userId: string }) {
                   </button>
                 </div>
               </div>
+              {open?.id === list.id && openPanel}
             </li>
           ))}
         </ul>
       )}
 
-      {open && (
-        <div className="card stack" style={{ marginTop: 18 }}>
-          <div className="row">
-            <h3 style={{ margin: 0 }}>{open.name}</h3>
-            <span className="muted small">
-              {items.length} {items.length === 1 ? 'item' : 'itens'}
-            </span>
-            <span className="spacer" />
-            <button type="button" className="icon-btn" onClick={() => setOpen(null)} aria-label="Fechar lista">
-              <Icon name="x" size={18} />
-            </button>
-          </div>
-
-          {items.length === 0 ? (
-            <EmptyState
-              icon="list"
-              title="Lista vazia"
-              message="Adicione itens da sua biblioteca logo abaixo."
-            />
-          ) : (
-            <ul className="simple-list">
-              {items.map((item) => {
-                const media = mediaById[item.media_entry_id]
-                const cover = media ? mediaCover(media) : null
-                return (
-                  <li key={item.id} className="simple-item">
-                    {cover ? (
-                      <img src={cover} alt="" loading="lazy" />
-                    ) : (
-                      <span className="no-cover">
-                        {(media ? mediaTitle(media) : 'I').slice(0, 1)}
-                      </span>
-                    )}
-                    <span className="grow">
-                      <strong>{media ? mediaTitle(media) : 'Item'}</strong>
-                      <span className="media-meta">
-                        {item.media_type ?? ''}
-                        {media?.year ? ` · ${media.year}` : ''}
-                      </span>
-                    </span>
-                    {media && <StatusChip status={media.status} />}
-                    {media && <RatingBadge rating={media.user_rating} />}
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      onClick={() => removeItem(item)}
-                      aria-label={`Remover ${media ? mediaTitle(media) : 'item'} da lista`}
-                    >
-                      <Icon name="x" size={16} />
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-
-          <h3 className="section-title" style={{ margin: '8px 0 0' }}>
-            <Icon name="plus" size={19} />
-            Adicionar da biblioteca
-          </h3>
-
-          <nav className="segmented" aria-label="Tipo de mídia" style={{ marginBottom: 12 }}>
-            {KINDS.map((k) => (
-              <button
-                key={k}
-                type="button"
-                className={k === kind ? 'active' : ''}
-                aria-pressed={k === kind}
-                onClick={() => {
-                  setKind(k)
-                  setShowCount(ADD_PAGE)
-                }}
-              >
-                <Icon name={KIND_ICONS[k]} size={16} />
-                {MEDIA_LABELS[k]}
-              </button>
-            ))}
-          </nav>
-
-          <div className="search-box">
-            <Icon name="search" size={17} />
-            <input
-              placeholder={`Buscar em ${MEDIA_LABELS[kind].toLowerCase()}…`}
-              value={libraryQuery}
-              onChange={(e) => {
-                setLibraryQuery(e.target.value)
-                setShowCount(ADD_PAGE)
-              }}
-              aria-label="Buscar na biblioteca"
-            />
-          </div>
-
-          {libraryVisible.length === 0 ? (
-            <p className="muted small">
-              Nada em {MEDIA_LABELS[kind]} para adicionar
-              {libraryQuery ? ` com "${libraryQuery}"` : ''}.
-            </p>
-          ) : (
-            <>
-              <ul className="simple-list">
-                {libraryVisible.slice(0, showCount).map((row) => {
-                  const cover = mediaCover(row)
-                  const already = inList.has(row.id)
-                  return (
-                    <li key={row.id} className="simple-item">
-                      {cover ? (
-                        <img src={cover} alt="" loading="lazy" />
-                      ) : (
-                        <span className="no-cover">{mediaTitle(row).slice(0, 1)}</span>
-                      )}
-                      <span className="grow">
-                        <strong>{mediaTitle(row)}</strong>
-                        <span className="media-meta">
-                          {row.status ?? ''}
-                          {row.year ? ` · ${row.year}` : ''}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        className={`btn btn-sm${already ? '' : ' btn-primary'}`}
-                        onClick={() => addItem(row)}
-                        disabled={already}
-                      >
-                        <Icon name={already ? 'check' : 'plus'} size={15} />
-                        {already ? 'Na lista' : 'Adicionar'}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-              {libraryVisible.length > showCount && (
-                <div className="load-more" style={{ marginTop: 4 }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setShowCount((c) => c + ADD_PAGE)}
-                  >
-                    Mostrar mais ({libraryVisible.length - showCount} restantes)
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
     </section>
   )
 }

@@ -7,7 +7,7 @@
 // /version.json e, se houver APK novo, baixa o arquivo para instalar
 // por cima. Na web, Configurações só oferece o download do APK.
 
-export const APP_VERSION = '1.1.0'
+export const APP_VERSION = '1.1.1'
 
 export const APK_DOWNLOAD_URL = '/MediaTrackly.apk'
 

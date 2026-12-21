@@ -119,3 +119,28 @@ export function mediaTitle(row: MediaRow): string {
 export function mediaCover(row: MediaRow): string | null {
   return row.poster_url ?? row.cover_url ?? row.game_cover_url ?? null
 }
+
+// Valor de media_type gravado no banco por tipo de mídia.
+// ATENÇÃO: 'series' NÃO vira 'serie' — derivar com slice(0,-1) quebra séries.
+export const MEDIA_TYPE: Record<MediaKind, string> = {
+  movies: 'movie',
+  series: 'series',
+  books: 'book',
+  games: 'game',
+}
+
+// Valores aceitos na leitura, incluindo legados ('serie', plurais).
+export const MEDIA_TYPE_ALIASES: Record<MediaKind, string[]> = {
+  movies: ['movie', 'movies'],
+  series: ['series', 'serie'],
+  books: ['book', 'books'],
+  games: ['game', 'games'],
+}
+
+export function kindFromMediaType(mediaType: string | null | undefined): MediaKind | null {
+  if (!mediaType) return null
+  for (const kind of Object.keys(MEDIA_TYPE_ALIASES) as MediaKind[]) {
+    if (MEDIA_TYPE_ALIASES[kind].includes(mediaType)) return kind
+  }
+  return null
+}

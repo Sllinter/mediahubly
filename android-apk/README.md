@@ -2,11 +2,11 @@
 
 APK nativo leve (WebView) que abre a versão publicada do app
 (https://mediahubly.vercel.app) em tela cheia. Android 8+ (minSdk 26).
-Versão atual: **1.1.0** (versionCode 2, package `com.mediahubly.app`).
+Versão atual: **1.1.1** (versionCode 3, package `com.mediahubly.app`).
 
 ## Como funciona a atualização
 
-O app anuncia `MediaTracklyApp/1.1.0` no User-Agent. Dentro do app, em
+O app anuncia `MediaTracklyApp/1.1.1` no User-Agent. Dentro do app, em
 **Configurações → Atualização do app**, o botão **Atualizar** compara a
 versão instalada com `apkVersion` de
 https://mediahubly.vercel.app/version.json; se houver versão nova, o APK é

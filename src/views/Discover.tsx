@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { movieSearchAvailable, searchMedia, type SearchResult } from '../lib/search'
-import { MEDIA_LABELS, MEDIA_STATUSES, MEDIA_TABLES, type MediaKind } from '../lib/types'
+import { MEDIA_LABELS, MEDIA_STATUSES, MEDIA_TABLES, MEDIA_TYPE, type MediaKind } from '../lib/types'
 import {
   EmptyState,
   Icon,
@@ -71,7 +71,7 @@ export default function Discover({ userId }: { userId: string }) {
       title: result.title,
       status,
       genres: result.genres,
-      media_type: kind.slice(0, -1),
+      media_type: MEDIA_TYPE[kind],
     }
     const row =
       kind === 'movies'
