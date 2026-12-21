@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
         settings.setUseWideViewPort(true);
         settings.setSupportZoom(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " MediaTracklyAndroid/1.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " MediaTracklyApp/1.1.0");
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
@@ -48,6 +48,10 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
+                if (isApkUrl(url)) {
+                    openApkDownload(url);
+                    return true;
+                }
                 if (url.startsWith("https://mediahubly.vercel.app")
                         || url.contains(".supabase.co")) {
                     return false;
@@ -79,12 +83,43 @@ public class MainActivity extends Activity {
             }
         });
 
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+            if (isApkUrl(url) || "application/vnd.android.package-archive".equals(mimeType)) {
+                openApkDownload(url);
+            } else {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception ignored) {
+                }
+            }
+        });
+
         setContentView(webView);
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(APP_URL);
+        }
+    }
+
+    private boolean isApkUrl(String url) {
+        if (url == null) return false;
+        String path = url.split("[?#]", 2)[0].toLowerCase();
+        return path.endsWith(".apk");
+    }
+
+    private void openApkDownload(String url) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(Uri.parse(url), "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (Exception ignored) {
+            }
         }
     }
 

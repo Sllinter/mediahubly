@@ -1,10 +1,10 @@
-// Service worker do MediaTrackly (v2).
+// Service worker do MediaTrackly (v3).
 // Regras para a autoatualização funcionar:
 // - Navegação (index.html): sempre rede primeiro; cache só como reserva offline.
-// - /version.json e /sw.js: nunca cachear — a checagem de versão precisa ser fresca.
+// - /version.json, /sw.js e *.apk: nunca cachear — checagem e download do app precisam ser frescos.
 // - Assets com hash (/assets/*): cache primeiro (o nome muda a cada build).
 // - Dados do Supabase e outras origens: nunca interceptar.
-const CACHE = 'mediatrackly-v2'
+const CACHE = 'mediatrackly-v3'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -31,7 +31,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
 
   // Versão e o próprio SW: sempre da rede, sem cache.
-  if (url.pathname === '/version.json' || url.pathname === '/sw.js') {
+  if (url.pathname === '/version.json' || url.pathname === '/sw.js' || url.pathname.endsWith('.apk')) {
     event.respondWith(fetch(request, { cache: 'no-store' }))
     return
   }

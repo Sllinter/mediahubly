@@ -1,15 +1,30 @@
-// Versão embutida neste build. A versão publicada fica em /version.json
-// (public/version.json), servido junto com o app. O botão "Atualizar" em
-// Configurações compara as duas e, se houver versão nova, limpa caches e
-// service workers e recarrega — funciona no navegador, no PWA instalado e
-// no APK (WebView que carrega o site publicado).
+// Versões do MediaTrackly.
+//
+// A atualização é do APP Android, não da web: a versão web é sempre a
+// publicada. Dentro do app (APK WebView), o botão "Atualizar" em
+// Configurações compara a versão nativa instalada (anunciada no
+// User-Agent como "MediaTracklyApp/<versão>") com `apkVersion` de
+// /version.json e, se houver APK novo, baixa o arquivo para instalar
+// por cima. Na web, Configurações só oferece o download do APK.
+
 export const APP_VERSION = '1.1.0'
 
-export const APK_RELEASE_URL = 'https://github.com/Sllinter/mediahubly/releases/latest'
+export const APK_DOWNLOAD_URL = '/MediaTrackly.apk'
 
 export interface PublishedVersion {
   version: string
   notes?: string
+  apkVersion?: string
+  apkUrl?: string
+}
+
+/**
+ * Versão nativa do app Android quando rodando dentro do APK
+ * (User-Agent contém "MediaTracklyApp/x.y.z"); null na web/PWA.
+ */
+export function nativeAppVersion(): string | null {
+  const match = navigator.userAgent.match(/MediaTracklyApp\/(\d+\.\d+\.\d+)/)
+  return match ? match[1] : null
 }
 
 /** Compara versões "x.y.z": retorna >0 se a > b, <0 se a < b, 0 se iguais. */
@@ -34,31 +49,10 @@ export async function fetchPublishedVersion(): Promise<PublishedVersion> {
   if (!data.version || typeof data.version !== 'string') {
     throw new Error('version.json sem campo "version"')
   }
-  return { version: data.version, notes: data.notes }
-}
-
-/**
- * Aplica a atualização: desregistra os service workers, apaga todos os
- * caches e recarrega a página buscando os arquivos novos do servidor.
- */
-export async function applyUpdate(): Promise<void> {
-  try {
-    if ('serviceWorker' in navigator) {
-      const registrations = await navigator.serviceWorker.getRegistrations()
-      await Promise.all(registrations.map((r) => r.unregister()))
-    }
-  } catch {
-    // segue mesmo se o navegador bloquear
+  return {
+    version: data.version,
+    notes: data.notes,
+    apkVersion: data.apkVersion,
+    apkUrl: data.apkUrl,
   }
-  try {
-    if ('caches' in window) {
-      const keys = await caches.keys()
-      await Promise.all(keys.map((k) => caches.delete(k)))
-    }
-  } catch {
-    // idem
-  }
-  const url = new URL(window.location.href)
-  url.searchParams.set('atualizado', String(Date.now()))
-  window.location.replace(url.toString())
 }

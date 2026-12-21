@@ -50,17 +50,20 @@ npm run dev
 - Design responsivo: navegação lateral no desktop e barra inferior no
   celular; tema escuro com toasts, skeletons e estados vazios
 
-## Autoatualização (v1.1.0)
+## App Android e atualização (v1.1.0)
 
-Em **Configurações → Atualização do app**, o botão **Atualizar** compara a
-versão embutida (`APP_VERSION` em `src/lib/version.ts`) com a publicada em
-`/version.json` (buscado sem cache). Se houver versão nova, o app desregistra
-os service workers, limpa os caches e recarrega sozinho — funciona no
-navegador, no PWA instalado e no APK (WebView do site publicado). O service
-worker (`public/sw.js`) usa rede primeiro para navegação e nunca cacheia
-`version.json`, então a checagem é sempre fresca. Para publicar uma versão
-nova, suba `APP_VERSION` e `public/version.json` juntos. O APK Android fica
-nas releases do GitHub (link em Configurações).
+A atualização é do **app Android**, não da web (a web é sempre a versão
+publicada). O APK (fonte em `android-apk/`, WebView em tela cheia) anuncia
+`MediaTracklyApp/<versão>` no User-Agent; dentro do app, **Configurações →
+Atualização do app → Atualizar** compara a versão instalada com `apkVersion`
+de `/version.json` (buscado sem cache) e, se houver versão nova, baixa o APK
+de `apkUrl` no celular para instalar por cima (mesma assinatura, sem perder
+conta/biblioteca). Na web, Configurações mostra **App Android → Baixar app
+Android (APK)**, apontando para `/MediaTrackly.apk` (hospedado junto do site,
+pois o repositório é privado). Para publicar uma versão nova do app: suba
+`versionCode`/`versionName` e o User-Agent no `android-apk/`, gere o APK,
+copie para `public/MediaTrackly.apk` e atualize `apkVersion` em
+`public/version.json` (e `APP_VERSION` se a web mudar de versão).
 
 ## Publicando (Vercel)
 

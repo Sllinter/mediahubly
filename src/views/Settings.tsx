@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { getTmdbApiKey, setTmdbApiKey } from '../lib/search'
 import {
-  APK_RELEASE_URL,
+  APK_DOWNLOAD_URL,
   APP_VERSION,
-  applyUpdate,
   compareVersions,
   fetchPublishedVersion,
+  nativeAppVersion,
 } from '../lib/version'
 import { Icon, PageHeader, useToast } from '../components/ui'
 
-type UpdateState = 'idle' | 'checking' | 'updating' | 'current' | 'error'
+type UpdateState = 'idle' | 'checking' | 'downloading' | 'current' | 'error'
 
 export default function Settings() {
   const toast = useToast()
@@ -19,27 +19,31 @@ export default function Settings() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const nativeVersion = nativeAppVersion()
   const [updateState, setUpdateState] = useState<UpdateState>('idle')
   const [updateMessage, setUpdateMessage] = useState<string | null>(null)
 
+  // Dentro do app Android: compara a versão nativa instalada com o APK
+  // publicado e baixa a versão nova para instalar por cima.
   async function checkAndUpdate() {
+    if (!nativeVersion) return
     setUpdateState('checking')
     setUpdateMessage(null)
     try {
       const published = await fetchPublishedVersion()
-      if (compareVersions(published.version, APP_VERSION) > 0) {
-        setUpdateState('updating')
+      const apkVersion = published.apkVersion ?? published.version
+      if (compareVersions(apkVersion, nativeVersion) > 0) {
+        setUpdateState('downloading')
         setUpdateMessage(
-          `Nova versão v${published.version} encontrada${published.notes ? ` — ${published.notes}` : ''}. Atualizando…`,
+          `Nova versão do app v${apkVersion} encontrada${published.notes ? ` — ${published.notes}` : ''}. Baixando… quando o download terminar, abra o arquivo baixado e instale por cima do app atual.`,
         )
-        toast(`Atualizando para a v${published.version}…`, 'info')
-        // Pequena pausa para a mensagem aparecer antes de recarregar.
+        toast(`Baixando a v${apkVersion}… abra o arquivo baixado para instalar.`, 'info')
         await new Promise((resolve) => setTimeout(resolve, 900))
-        await applyUpdate()
+        window.location.href = published.apkUrl ?? APK_DOWNLOAD_URL
       } else {
         setUpdateState('current')
-        setUpdateMessage(`Você já está na versão mais recente (v${APP_VERSION}).`)
-        toast(`Você já está na versão mais recente (v${APP_VERSION}).`)
+        setUpdateMessage(`Você já está na versão mais recente do app (v${nativeVersion}).`)
+        toast(`Você já está na versão mais recente do app (v${nativeVersion}).`)
       }
     } catch {
       setUpdateState('error')
@@ -82,71 +86,86 @@ export default function Settings() {
     toast('Chave do TMDB removida.', 'info')
   }
 
-  const updating = updateState === 'checking' || updateState === 'updating'
+  const updating = updateState === 'checking' || updateState === 'downloading'
 
   return (
     <section>
       <PageHeader title="Configurações" subtitle="Atualização do app e integrações" />
 
       <div className="settings-stack">
-        <div className="card update-card">
-          <div className="update-head">
-            <span className="update-icon">
-              <Icon name="refresh" size={24} className={updating ? 'spin' : undefined} />
-            </span>
-            <div>
-              <h3 style={{ margin: 0 }}>
-                Atualização do app
-                <span className="version-pill">v{APP_VERSION}</span>
-              </h3>
-              <p className="muted small">Você está usando a versão {APP_VERSION}</p>
+        {nativeVersion ? (
+          <div className="card update-card">
+            <div className="update-head">
+              <span className="update-icon">
+                <Icon name="refresh" size={24} className={updating ? 'spin' : undefined} />
+              </span>
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  Atualização do app
+                  <span className="version-pill">v{nativeVersion}</span>
+                </h3>
+                <p className="muted small">Versão instalada neste celular: {nativeVersion}</p>
+              </div>
+            </div>
+            <p className="muted" style={{ marginBottom: 16 }}>
+              Toque em <strong>Atualizar</strong> e o app verifica se há uma versão nova. Se
+              houver, ele baixa o arquivo da versão nova no celular — aí é só abrir o arquivo
+              baixado e instalar por cima, sem perder sua conta nem sua biblioteca.
+            </p>
+
+            {updateMessage && (
+              <p
+                className={updateState === 'error' ? 'error-text' : 'notice-text'}
+                style={{ marginBottom: 16 }}
+                role="status"
+              >
+                {updateMessage}
+              </p>
+            )}
+
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={checkAndUpdate}
+                disabled={updating}
+              >
+                <Icon name="refresh" size={17} className={updating ? 'spin' : undefined} />
+                {updateState === 'checking'
+                  ? 'Verificando…'
+                  : updateState === 'downloading'
+                    ? 'Baixando…'
+                    : 'Atualizar'}
+              </button>
             </div>
           </div>
-          <p className="muted" style={{ marginBottom: 16 }}>
-            Toque em <strong>Atualizar</strong> e o app verifica se há uma versão nova publicada.
-            Se houver, ele se atualiza sozinho e recarrega — sem precisar reinstalar nada, no
-            navegador, no app instalado ou no APK.
-          </p>
-
-          {updateMessage && (
-            <p
-              className={updateState === 'error' ? 'error-text' : 'notice-text'}
-              style={{ marginBottom: 16 }}
-              role="status"
-            >
-              {updateMessage}
+        ) : (
+          <div className="card update-card">
+            <div className="update-head">
+              <span className="update-icon">
+                <Icon name="download" size={24} />
+              </span>
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  App Android
+                  <span className="version-pill">v{APP_VERSION}</span>
+                </h3>
+                <p className="muted small">Você está usando a versão web {APP_VERSION}</p>
+              </div>
+            </div>
+            <p className="muted" style={{ marginBottom: 16 }}>
+              Baixe o aplicativo para o celular e use o MediaTrackly como app. Requer Android 8
+              ou mais novo; ao abrir o arquivo baixado, permita a instalação quando o Android
+              pedir.
             </p>
-          )}
-
-          <div className="row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={checkAndUpdate}
-              disabled={updating}
-            >
-              <Icon name="refresh" size={17} className={updating ? 'spin' : undefined} />
-              {updateState === 'checking'
-                ? 'Verificando…'
-                : updateState === 'updating'
-                  ? 'Atualizando…'
-                  : 'Atualizar'}
-            </button>
-            <a
-              className="btn"
-              href={APK_RELEASE_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Icon name="download" size={17} />
-              Baixar APK mais recente
-            </a>
+            <div className="row">
+              <a className="btn btn-primary" href={APK_DOWNLOAD_URL} download>
+                <Icon name="download" size={17} />
+                Baixar app Android (APK)
+              </a>
+            </div>
           </div>
-          <p className="muted small" style={{ marginTop: 12 }}>
-            O APK só precisa ser baixado de novo quando o próprio aplicativo Android mudar; as
-            novidades do app chegam pelo botão Atualizar.
-          </p>
-        </div>
+        )}
 
         <div className="card">
           <h3>Integrações</h3>
