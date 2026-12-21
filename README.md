@@ -31,11 +31,28 @@ npm run dev
 - Admin/segurança: `admins`, `audit_logs`, `security_alerts`,
   `user_sessions`, `failed_login_attempts`, `user_subscriptions`
 
+## O que já funciona
+
+- Login, cadastro e recuperação de senha (contas antigas continuam valendo)
+- Biblioteca de filmes, séries, livros e jogos com filtro por status e busca
+- Edição de status, nota (1 a 10), review, temporada/episódio, página,
+  horas jogadas e platina; remoção de itens
+- Descobrir: busca de séries (TVMaze), livros (Open Library) e jogos (Steam)
+  sem chave; filmes via OMDb/TMDB com chave opcional, ou cadastro manual
+- Feed social com posts, curtidas e comentários
+- Listas personalizadas com itens da biblioteca
+- Perfil editável, busca de pessoas, seguir/deixar de seguir e notificações
+
+## Publicando (Vercel)
+
+1. Importe este repositório na Vercel (framework: Vite).
+2. Configure as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`
+   (e opcionalmente `VITE_OMDB_API_KEY` ou `VITE_TMDB_API_KEY`).
+3. No Supabase, em Authentication > URL Configuration, adicione o domínio
+   publicado em Site URL e Redirect URLs (necessário para recuperação de senha).
+
 ## Próximos passos
 
-- [ ] Login/cadastro completos (incl. recuperação de senha)
-- [ ] Busca e adição de mídia (OMDb, Google Books, RAWG)
-- [ ] Edição de status, nota e review
-- [ ] Feed social, posts e notificações
-- [ ] Listas personalizadas
 - [ ] Minigames
+- [ ] Análises de perfil/IA e comparações entre usuários
+- [ ] Upload de avatar/banner/imagens de post (buckets já existem)

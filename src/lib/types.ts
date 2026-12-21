@@ -73,3 +73,49 @@ export const MEDIA_TABLES: Record<MediaKind, string> = {
   books: 'user_books',
   games: 'user_games',
 }
+
+export const MEDIA_LABELS: Record<MediaKind, string> = {
+  movies: 'Filmes',
+  series: 'Séries',
+  books: 'Livros',
+  games: 'Jogos',
+}
+
+// Status usados historicamente no banco, por tipo de mídia.
+export const MEDIA_STATUSES: Record<MediaKind, string[]> = {
+  movies: ['Wishlist', 'Assistido', 'Finalizado', 'Pausado', 'Abandonado'],
+  series: ['Wishlist', 'Assistindo', 'Finalizado', 'Pausado', 'Abandonado'],
+  books: ['Wishlist', 'Lendo', 'Finalizado', 'Pausado', 'Abandonado'],
+  games: ['Wishlist', 'Jogando', 'Zerado', 'Platinado', 'Pausado', 'Abandonado'],
+}
+
+export interface MediaRow {
+  id: string
+  user_id: string
+  title: string | null
+  game_name?: string | null
+  poster_url?: string | null
+  cover_url?: string | null
+  game_cover_url?: string | null
+  status: string | null
+  user_rating: number | null
+  review: string | null
+  genres: string | null
+  year?: string | null
+  current_season?: number | null
+  current_episode?: number | null
+  current_page?: number | null
+  total_pages?: number | null
+  authors?: string | null
+  hours_played?: number | null
+  platinum_earned?: boolean | null
+  added_at: string
+}
+
+export function mediaTitle(row: MediaRow): string {
+  return row.title ?? row.game_name ?? 'Sem título'
+}
+
+export function mediaCover(row: MediaRow): string | null {
+  return row.poster_url ?? row.cover_url ?? row.game_cover_url ?? null
+}
