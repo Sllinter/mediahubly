@@ -3,3 +3,12 @@ dist
 .env
 .env.local
 *.local
+
+**/bin/
+**/obj/
+*.jks
+*.keystore
+*.pfx
+*.user
+*.p12
+*.dpapi
