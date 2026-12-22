@@ -14,6 +14,14 @@ internal static class Catalog
         return JsonNode.Parse(await res.Content.ReadAsStringAsync());
     }
 
+    public static async Task<List<SearchItem>> Trending(MediaKind kind)
+    {
+        if (kind.Type is not ("movie" or "series")) return [];
+        var results = await Fetch($"https://v3-cinemeta.strem.io/catalog/{kind.Type}/top.json");
+        return Rows(results?["metas"]).Take(12).Select(movie => new SearchItem(
+            Text(movie, "id"), Text(movie, "name"), Text(movie, "poster"), Text(movie, "releaseInfo"))).ToList();
+    }
+
     public static async Task<List<SearchItem>> Search(MediaKind kind, string query)
     {
         string q = Encode(query.Trim());

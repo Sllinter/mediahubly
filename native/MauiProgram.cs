@@ -11,8 +11,11 @@ public static class MauiProgram
             .UseMauiApp<App>()
             .ConfigureFonts(fonts =>
             {
-                fonts.AddFont("lucide.ttf", "Lucide"); fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-                fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
+                fonts.AddFont("lucide.ttf", "Lucide");
+                fonts.AddFont("Inter_400Regular.ttf", "Inter");
+                fonts.AddFont("Inter_700Bold.ttf", "InterBold");
+                fonts.AddFont("Inter_900Black.ttf", "Black");
+
             });
 
 #if DEBUG

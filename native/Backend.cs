@@ -101,6 +101,8 @@ internal sealed class Backend
             if (batch.Count < 500) return result;
         }
     }
+    public async Task<List<JsonObject>> Activities(int offset) =>
+        Rows(await Request(HttpMethod.Post, "/rest/v1/rpc/get_following_activities", new { p_follower_id = UserId, p_limit = 15, p_offset = offset }));
     public async Task Insert(string table, object row) =>
         await Request(HttpMethod.Post, "/rest/v1/" + table, row, true, "return=minimal");
     public async Task Upsert(string table, object row) =>
@@ -117,13 +119,13 @@ internal record MediaKind(string Label, string Icon, string Table, string Type, 
 {
     public static readonly MediaKind[] All =
     [
-        new("Filmes", "\ue0d0", "user_movies", "movie", "poster_url", ["Wishlist", "Assistido", "Finalizado", "Pausado", "Abandonado"]),
+        new("Filmes", "\ue0d0", "user_movies", "movie", "poster_url", ["Wishlist", "Finalizado", "Pausado", "Abandonado"]),
         new("Séries", "\ue195", "user_series", "series", "poster_url", ["Wishlist", "Assistindo", "Finalizado", "Pausado", "Abandonado"]),
         new("Livros", "\ue05f", "user_books", "book", "cover_url", ["Wishlist", "Lendo", "Finalizado", "Pausado", "Abandonado"]),
-        new("Jogos", "\ue0df", "user_games", "game", "game_cover_url", ["Wishlist", "Jogando", "Zerado", "Platinado", "Pausado", "Abandonado"])
+        new("Jogos", "\ue0df", "user_games", "game", "game_cover_url", ["Wishlist", "Jogando", "Finalizado", "Pausado", "Abandonado", "Platinado"])
     ];
     public static string Title(JsonObject item) => Backend.Text(item, "title", Backend.Text(item, "game_name", "Sem título"));
     public static string Cover(JsonObject item) => Backend.Text(item, "poster_url", Backend.Text(item, "cover_url", Backend.Text(item, "game_cover_url")));
-    public static bool Done(JsonObject item) => new[] { "Assistido", "Finalizado", "Zerado", "Platinado" }.Contains(Backend.Text(item, "status"));
-    public static bool Active(JsonObject item) => new[] { "Assistindo", "Lendo", "Jogando" }.Contains(Backend.Text(item, "status"));
+    public static bool Done(JsonObject item) => new[] { "Assistido", "Finalizado", "Zerado", "Platinado", "Platinum", "Lido", "Completed" }.Contains(Backend.Text(item, "status"));
+    public static bool Active(JsonObject item) => new[] { "Assistindo", "Lendo", "Jogando", "Playing", "Reading", "Watching" }.Contains(Backend.Text(item, "status"));
 }

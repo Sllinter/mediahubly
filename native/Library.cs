@@ -6,13 +6,13 @@ namespace MediaHubly;
 
 internal partial class HubPage
 {
-    private MediaKind kind = MediaKind.All[0];
-    private string filter = "Todos", search = "", order = "Recentes";
+    private MediaKind? kind;
+    private string filter = "Todos", search = "", order = "DATA ADICIONADO";
     private int limit = 24;
     private static string Value(JsonNode? row, string field, string fallback = "") => Backend.Text(row, field, fallback);
     private static string RowId(JsonObject row) => Encode(Value(row, "id"));
     private static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
-    private static View Strip(params View[] children) => new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = Row(children), HorizontalScrollBarVisibility = ScrollBarVisibility.Never };
+    private static View Strip(params View[] children) => new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = Row(children), HorizontalScrollBarVisibility = ScrollBarVisibility.Default };
     private static Grid Pair(View left, View right)
     {
         var grid = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
@@ -32,15 +32,6 @@ internal partial class HubPage
         else if (frame.Content is Label label) label.HorizontalTextAlignment = TextAlignment.Center;
         return frame;
     }
-    private View KindTabs(int target)
-    {
-        return Strip(MediaKind.All.Select(k =>
-        {
-            var tab = Button(k.Label, () => { kind = k; ResetFilters(); return Navigate(target); }, kind == k);
-            tab.ImageSource = Glyph(k.Icon, kind == k);
-            return tab;
-        }).ToArray());
-    }
     private void ResetFilters() { filter = "Todos"; search = ""; limit = 24; }
     private static string ProgressText(JsonObject item)
     {
@@ -56,192 +47,251 @@ internal partial class HubPage
         label.MaxLines = 1;
         return label;
     }
+
+
+    private record Work(MediaKind Media, JsonObject Item)
+    {
+        public string Title => MediaKind.Title(Item);
+        public string Cover => MediaKind.Cover(Item);
+        public string Status => Value(Item, "status");
+        public double Rating => Number(Item, "user_rating");
+        public bool Platinum => Media.Type == "game" && (Status is "Platinado" or "Platinum" || Item["platinum_earned"]?.GetValue<bool>() == true || MediaKind.Done(Item) && Rating == 10);
+        public DateTime Added => DateTimeOffset.TryParse(Value(Item, "added_at"), out var date) ? date.LocalDateTime : DateTime.MinValue;
+    }
+    private async Task<List<Work>> Collection()
+    {
+        var groups = await Task.WhenAll(Categories.Select(async media => (await api.Library(media)).Select(row => new Work(media, row))));
+        return groups.SelectMany(rows => rows).OrderByDescending(entry => entry.Added).ToList();
+    }
+    private static string Normalize(string status) => status.ToUpperInvariant() switch
+    {
+        "ZERADO" or "LIDO" or "ASSISTIDO" or "COMPLETED" => "Finalizado",
+        "PLAYING" => "Jogando",
+        "READING" => "Lendo",
+        "WATCHING" => "Assistindo",
+        "PLATINUM" => "Platinado",
+        "DROPPED" => "Abandonado",
+        "PAUSED" => "Pausado",
+        "QUERO JOGAR" or "QUERO LER" or "QUERO ASSISTIR" => "Wishlist",
+        _ => status
+    };
+    private static Border StatusTag(string status)
+    {
+        var state = Normalize(status);
+        var tag = Panel(Text(status.ToUpperInvariant(), 9, state is "Pausado" or "Platinado" ? Bg : White, true), new Thickness(8, 4));
+        tag.BackgroundColor = Color.FromArgb(state switch
+        {
+            "Finalizado" => "#22c55e",
+            "Jogando" or "Assistindo" or "Lendo" => "#00A3FF",
+            "Pausado" => "#FF9900",
+            "Abandonado" => "#ef4444",
+            "Platinado" => "#FFD700",
+            _ => "#6b7280"
+        });
+        tag.StrokeShape = new RoundRectangle { CornerRadius = 4 };
+        tag.StrokeThickness = 0;
+        tag.HorizontalOptions = LayoutOptions.Start;
+        tag.VerticalOptions = LayoutOptions.Start;
+        return tag;
+    }
+    private static View Avatar(JsonObject? profile, double size)
+    {
+        string name = Optional(Value(profile, "name")) ?? "M";
+        var frame = Panel(Center(Heading(name[..1].ToUpper(), size * .4, Cyan)), 0);
+        if (Optional(Value(profile, "avatar_url")) is string url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https")
+            frame.Content = new Image { Source = uri, Aspect = Aspect.AspectFill };
+        frame.WidthRequest = frame.HeightRequest = size;
+        frame.BackgroundColor = Color.FromArgb("#1A1025");
+        frame.StrokeShape = new RoundRectangle { CornerRadius = size > 100 ? 28 : size / 2 };
+        frame.VerticalOptions = LayoutOptions.Center;
+        return frame;
+    }
+    private View Banner(JsonObject? profile, bool library = true)
+    {
+        var banner = new Grid { MinimumHeightRequest = wide ? 265 : 188, Background = Gradient("#0F0518", "#2A1235", "#450a1f") };
+        if (Optional(Value(profile, "banner_url")) is string url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https")
+            banner.Add(new Image { Source = uri, Aspect = Aspect.AspectFill, Opacity = .6, HeightRequest = wide ? 265 : 237 });
+        banner.Add(new BoxView { Background = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1), GradientStops = { new(Colors.Transparent, 0), new(Color.FromArgb("#df07090e"), 1) } } });
+        var avatar = Avatar(profile, wide ? 140 : 78);
+        var name = Heading(Value(profile, "name", DisplayName).ToUpperInvariant(), wide ? 42 : 21);
+        var since = DateTime.TryParse(Value(profile, "created_at"), out var date) ? date.ToString("MMMM 'de' yyyy", new System.Globalization.CultureInfo("pt-BR")) : "";
+        var subtitle = Text(library ? "●   Ativo desde " + since : Value(profile, "bio"), wide ? 14 : 12, Muted);
+        subtitle.IsVisible = library ? since.Length > 0 : subtitle.Text.Length > 0;
+        var edit = Button("EDITAR PERFIL", () => { EditProfile(); return Task.CompletedTask; });
+        edit.CornerRadius = wide ? 22 : 12;
+        edit.BackgroundColor = Color.FromArgb("#30FFFFFF");
+        edit.VerticalOptions = LayoutOptions.End;
+        edit.BorderColor = Color.FromArgb("#50FFFFFF");
+        edit.BorderWidth = 1;
+        View layout;
+        if (wide)
+        {
+            var inner = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 28 };
+            inner.Add(avatar);
+            var labels = Stack(name, subtitle);
+            labels.VerticalOptions = LayoutOptions.Center;
+            inner.Add(labels, 1);
+            inner.Add(edit, 2);
+            layout = inner;
+        }
+        else layout = Stack(Center(avatar), Center(name), Center(subtitle), edit);
+        layout.VerticalOptions = LayoutOptions.End;
+        layout.Margin = wide ? 36 : 16;
+        banner.Add(layout);
+        var panel = Panel(banner, 0);
+        panel.StrokeShape = new RoundRectangle { CornerRadius = wide ? 30 : 16 };
+        return panel;
+    }
     private async Task Library(int request)
     {
-        Header("Minha biblioteca", "Filmes, séries, livros e jogos");
-        body.Add(KindTabs(0));
-        var busy = new ActivityIndicator { IsRunning = true, Color = Cyan };
-        body.Add(busy);
-        var items = await api.Library(kind);
+        var query = Field("Pesquisar...", search);
+        var searchBox = SearchBox(query);
+        searchBox.MaximumWidthRequest = 576;
+        var loading = new ActivityIndicator { Color = Cyan, IsRunning = true };
+        body.Add(loading);
+        var items = await Collection();
         if (request != revision) return;
-        body.Remove(busy);
-        var rated = items.Where(i => i["user_rating"] != null).ToList();
-        string avg = rated.Count == 0 ? "–" : rated.Average(i => Number(i, "user_rating")).ToString("0.0");
-        body.Add(Stats(("Total", items.Count.ToString()), ("Em curso", items.Count(MediaKind.Active).ToString()), ("Concluídos", items.Count(MediaKind.Done).ToString()), ("Nota média", avg)));
-        var active = items.Where(MediaKind.Active).Take(10).Select(i =>
+        body.Remove(loading);
+        View Count(string title, string glyph, Color color, int number)
         {
-            var info = Stack(OneLine(MediaKind.Title(i), 15, White, true), OneLine(ProgressText(i), 12, Muted));
-            info.WidthRequest = 165;
-            var card = Panel(Row(Picture(MediaKind.Cover(i), 78, 55), info), 10);
-            card.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => Edit(i)) });
-            return card;
-        }).ToArray();
-        if (active.Length > 0) { body.Add(Text("Continuar", 19, bold: true)); body.Add(Strip(active)); }
-        var input = Field("Buscar na biblioteca", search);
-        var sort = Pick("Ordenar", ["Recentes", "Título", "Nota", "Status"], order);
+            var info = Stack(Heading(number.ToString(), 14), Text(title, 9, Muted, true));
+            info.Spacing = 0;
+            return Panel(Center(Row(Icon(glyph, color), info)), new Thickness(18, 9));
+        }
+        var counts = Columns(2, [Count("PLATINAS", "\ue373", Yellow, items.Count(i => i.Platinum)), Count("ITENS", "\ue100", Blue, items.Count)]);
+        if (wide) body.Add(Pair(searchBox, counts));
+        else { body.Add(counts); body.Add(searchBox); }
+        if (wide) body.Add(Banner(account));
+        var types = new ContentView();
+        var filters = new ContentView();
         var results = Stack();
-        var chips = new ContentView();
-        var statusList = new[] { "Todos" }.Concat(kind.Statuses).Concat(items.Select(i => Value(i, "status"))).Where(s => s.Length > 0).Distinct();
+        var sort = Pick("Filtrar", ["DATA ADICIONADO", "DATA ANTIGA", "MELHOR AVALIAÇÃO", "PIOR AVALIAÇÃO", "A-Z", "Z-A"], order);
+        sort.FontSize = 12;
+        var add = Button("+   ADICIONAR NOVO ITEM", () => Go(1), true);
+        add.CornerRadius = wide ? 25 : 12;
+        add.HeightRequest = 48;
+        if (wide) body.Add(Pair(types, add)); else body.Add(types);
+        var sortBox = Row(Text("FILTRAR", 11, Muted, true), sort);
+        if (PageWidth > 1350) body.Add(Pair(filters, sortBox));
+        else { body.Add(filters); body.Add(sortBox); }
+        if (!wide) body.Add(add);
+        body.Add(results);
+        if (!wide) body.Add(Banner(account));
         void Render()
         {
             results.Clear();
-            chips.Content = Strip(statusList.Select(s => Button(s, () => { filter = s; limit = 24; Render(); return Task.CompletedTask; }, s == filter)).ToArray());
-            var list = items.Where(i => (filter == "Todos" || Value(i, "status") == filter) && MediaKind.Title(i).Contains(search, StringComparison.CurrentCultureIgnoreCase));
-            list = order switch
+            var matches = items.Where(i => (kind == null || i.Media == kind) && i.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                && (filter == "Todos" || Normalize(i.Status) == filter || filter == "Finalizado" && MediaKind.Done(i.Item)));
+            var list = (order switch
             {
-                "Título" => list.OrderBy(MediaKind.Title),
-                "Nota" => list.OrderByDescending(i => Number(i, "user_rating")),
-                "Status" => list.OrderBy(i => Value(i, "status")),
-                _ => list
-            };
-            var matches = list.ToList();
-            if (matches.Count == 0) results.Add(Panel(Stack(Text(items.Count == 0 ? "Comece sua coleção" : "Nenhum título encontrado", 18, bold: true), Button("Descobrir " + kind.Label.ToLower(), () => Navigate(1), true))));
-            else results.Add(Cards(matches.Take(limit).Select(i => Poster(MediaKind.Title(i), MediaKind.Cover(i), ProgressText(i), Value(i, "status"), Value(i, "user_rating"), () => { Edit(i); return Task.CompletedTask; }))));
-            if (matches.Count > limit) results.Add(Button("Mostrar mais", () => { limit += 24; Render(); return Task.CompletedTask; }));
+                "DATA ANTIGA" => matches.OrderBy(i => i.Added),
+                "MELHOR AVALIAÇÃO" => matches.OrderByDescending(i => i.Rating),
+                "PIOR AVALIAÇÃO" => matches.OrderBy(i => i.Rating),
+                "A-Z" => matches.OrderBy(i => i.Title),
+                "Z-A" => matches.OrderByDescending(i => i.Title),
+                _ => matches
+            }).ToList();
+            var cards = list.Take(limit).Select(i => Poster(i)).ToList();
+            if (list.Count == 0) results.Add(Center(Text(items.Count == 0 ? "Biblioteca vazia" : "Nenhum item encontrado", 16, Muted)));
+            if (list.Count <= limit)
+            {
+                var expand = Panel(Stack(Icon("\ue13d", Cyan, 36), Center(Heading("Expandir", 18)), Center(Text("SUA COLEÇÃO", 11, Muted, true))));
+                expand.StrokeDashArray = new DoubleCollection { 5, 4 };
+                expand.MinimumHeightRequest = 220;
+                if (expand.Content is View label) label.VerticalOptions = LayoutOptions.Center;
+                cards.Add(Tap(expand, () => Go(1)));
+            }
+            results.Add(Cards(cards));
+            if (list.Count > limit) results.Add(Button("Mostrar mais", () => { limit += 24; Render(); return Task.CompletedTask; }));
         }
-        input.TextChanged += (_, e) => { search = e.NewTextValue ?? ""; limit = 24; Render(); };
-        sort.SelectedIndexChanged += (_, _) => { order = sort.SelectedItem?.ToString() ?? "Recentes"; Render(); };
-        body.Add(Pair(input, Button("+ Adicionar", () => Navigate(1), true)));
-        body.Add(chips);
-        body.Add(Pair(Text("Sua coleção", 19, bold: true), sort));
-        body.Add(results);
+        void Controls()
+        {
+            var choices = Categories.Cast<MediaKind?>().Prepend(null);
+            var tabs = Panel(Strip(choices.Select(m => Tab(m?.Label.ToUpperInvariant() ?? "TODOS", m?.Icon ?? "\ue529", kind == m, () =>
+            {
+                kind = m; filter = "Todos"; limit = 24; Controls(); Render(); return Task.CompletedTask;
+            })).ToArray()), 4);
+            tabs.StrokeShape = new RoundRectangle { CornerRadius = 25 };
+            types.Content = tabs;
+            string[] statuses = kind?.Statuses ?? ["Wishlist", "Jogando", "Assistindo", "Lendo", "Finalizado", "Pausado", "Abandonado", "Platinado"];
+            filters.Content = Strip(statuses.Prepend("Todos").Select(s => Tab(s, "", filter == s, () =>
+            {
+                filter = s; limit = 24; Controls(); Render(); return Task.CompletedTask;
+            })).ToArray());
+        }
+        query.TextChanged += (_, e) => { search = e.NewTextValue ?? ""; limit = 24; Render(); };
+        sort.SelectedIndexChanged += (_, _) => { order = sort.SelectedItem?.ToString() ?? "DATA ADICIONADO"; Render(); };
+        Controls();
         Render();
     }
-    private static Grid Stats(params (string Title, string Value)[] values)
+    private int CardColumns => PageWidth switch { >= 1536 => 6, >= 1280 => 5, >= 1024 => 4, >= 640 => 3, _ => 2 };
+    private Grid Cards(IEnumerable<View> views) => Columns(CardColumns, views, wide ? 22 : 12);
+    private View Poster(Work work, bool readOnly = false)
     {
-        var grid = new Grid { ColumnSpacing = 6 };
-        for (int i = 0; i < values.Length; i++)
+        var frame = new Grid();
+        double width = (Math.Min(1920, PageWidth) - (wide ? 64 : 28) - (CardColumns - 1) * (wide ? 22 : 12)) / CardColumns;
+        var picture = Picture(work.Cover, Math.Clamp(width * 4 / 3, 165, 365));
+        frame.Add(picture);
+        var badge = StatusTag(work.Status);
+        badge.Margin = wide ? 14 : 8;
+        badge.IsVisible = work.Status.Length > 0;
+        frame.Add(badge);
+        var type = Panel(Icon(work.Media.Icon, White, 15), 7);
+        type.BackgroundColor = Color.FromArgb("#da000000");
+        type.HorizontalOptions = LayoutOptions.End;
+        type.VerticalOptions = LayoutOptions.Start;
+        type.Margin = wide ? 14 : 8;
+        frame.Add(type);
+        if (work.Rating > 0)
         {
-            grid.ColumnDefinitions.Add(new(GridLength.Star));
-            grid.Add(Panel(Stack(Text(values[i].Title, 11, Muted), Text(values[i].Value, 21, Cyan, true)), new Thickness(8, 12)), i);
+            var rating = Panel(Text("★  " + work.Rating, 12, Yellow, true), new Thickness(8, 4));
+            rating.BackgroundColor = Colors.Black;
+            rating.HorizontalOptions = LayoutOptions.End;
+            rating.VerticalOptions = LayoutOptions.End;
+            rating.Margin = 10;
+            frame.Add(rating);
         }
-        return grid;
-    }
-    private Grid Cards(IEnumerable<View> views)
-    {
-        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 16 };
-        int columns = Math.Clamp((int)((Width - (wide ? 250 : 24)) / 160), 2, 8);
-        for (int i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new(GridLength.Star));
-        int count = 0;
-        foreach (var view in views)
+        var title = Heading(work.Title.ToUpperInvariant(), wide ? 16 : 14);
+        title.MaxLines = 2;
+        title.LineBreakMode = LineBreakMode.TailTruncation;
+        var details = Stack();
+        if (readOnly) details.Add(title);
+        else
         {
-            if (count % columns == 0) grid.RowDefinitions.Add(new(GridLength.Auto));
-            grid.Add(view, count % columns, count / columns);
-            count++;
+            var edit = IconAction("\ue1f9", "Editar " + work.Title, () => { Edit(work); return Task.CompletedTask; }, White);
+            details.Add(Pair(title, edit));
         }
-        return grid;
-    }
-    private View Poster(string title, string? cover, string info, string status, string rating, Func<Task> open)
-    {
-        var poster = new Grid();
-        poster.Add(Picture(cover, wide ? 235 : 215));
-        if (rating.Length > 0)
-        {
-            var badge = Panel(Text("★ " + rating, 12, Color.FromArgb("#FFD36B"), true), new Thickness(8, 4));
-            badge.HorizontalOptions = LayoutOptions.End;
-            badge.VerticalOptions = LayoutOptions.Start;
-            badge.Margin = 8;
-            poster.Add(badge);
-        }
-        var details = Stack(OneLine(title, 15, White, true), OneLine(info, 12, Muted), Button(status.Length > 0 ? status : "Editar", open));
-        details.Padding = new Thickness(10, 0, 10, 10);
-        var card = Panel(Stack(poster, details), 0);
-        poster.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => { try { await open(); } catch (Exception e) { await DisplayAlertAsync("MediaHubly", e.Message, "OK"); } }) });
+        details.Add(OneLine(ProgressText(work.Item).ToUpperInvariant(), 10, Muted, true));
+        details.Spacing = 4;
+        details.Padding = new Thickness(wide ? 16 : 10, 6, 10, 14);
+        var card = Panel(Stack(frame, details), 0);
+        var hover = new PointerGestureRecognizer();
+        hover.PointerEntered += (_, _) => { card.Stroke = Cyan; title.TextColor = Cyan; };
+        hover.PointerExited += (_, _) => { card.Stroke = Line; title.TextColor = White; };
+        card.GestureRecognizers.Add(hover);
+        Tap(frame, () => { Details(work, readOnly); return Task.CompletedTask; });
+        Tap(title, () => { Details(work, readOnly); return Task.CompletedTask; });
         return card;
     }
-    private void Edit(JsonObject item)
+    private void Details(Work work, bool readOnly = false)
     {
-        var media = kind;
-        var status = Value(item, "status", "Wishlist");
-        var picker = Pick("Status", media.Statuses.Append(status).Distinct(), status);
-        var rating = Pick("Nota", Enumerable.Range(1, 10).Select(x => x.ToString()).Prepend("Sem nota"), Value(item, "user_rating", "Sem nota"));
-        var review = Multiline("Sua resenha", Value(item, "review"));
-        var fields = Stack(Text(MediaKind.Title(item), 24, bold: true), Text("Status", 13, Muted), picker, Text("Nota", 13, Muted), rating);
-        Dictionary<string, Entry> numbers = new();
-        void Numeric(string key, string label)
-        {
-            var input = Field(label, Value(item, key, key == "current_page" ? Value(item, "pages_read") : ""), Keyboard.Numeric);
-            fields.Add(Text(label, 13, Muted)); fields.Add(input); numbers.Add(key, input);
-        }
-        var platinum = new Switch { IsToggled = item["platinum_earned"]?.GetValue<bool>() == true };
-        if (media.Type == "series") { Numeric("current_season", "Temporada"); Numeric("current_episode", "Episódio"); }
-        if (media.Type == "book") { Numeric("current_page", "Página atual"); Numeric("total_pages", "Total de páginas"); }
-        if (media.Type == "game") { Numeric("hours_played", "Horas jogadas"); fields.Add(Row(platinum, Text("Platinado"))); }
-        fields.Add(review);
-        string match = "id=eq." + RowId(item) + "&" + api.Own;
-        fields.Add(Button("Salvar alterações", async () =>
-        {
-            var patch = new JsonObject { ["status"] = picker.SelectedItem?.ToString(), ["review"] = Optional(review.Text) };
-            patch["user_rating"] = int.TryParse(rating.SelectedItem?.ToString(), out int score) ? score : null;
-            foreach (var (key, input) in numbers)
-            {
-                if (Optional(input.Text) == null) patch[key] = null;
-                else if (int.TryParse(input.Text, out int n) && n >= 0) patch[key] = n;
-                else if (key == "hours_played" && decimal.TryParse(input.Text.Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var hours) && hours >= 0) patch[key] = hours;
-                else throw new Exception("Confira o valor de " + input.Placeholder);
-            }
-            if (media.Type == "game") patch["platinum_earned"] = platinum.IsToggled;
-            if (media.Type == "book") patch["pages_read"] = patch["current_page"]?.DeepClone();
-            await api.Update(media.Table, match, patch);
-            await Navigation.PopModalAsync();
-            await Navigate(0);
-        }, true));
-        fields.Add(Button("Remover da biblioteca", async () =>
-        {
-            if (!await Navigation.ModalStack.Last().DisplayAlertAsync("Remover título", MediaKind.Title(item), "Remover", "Cancelar")) return;
-            await api.Delete(media.Table, match);
-            await Navigation.PopModalAsync();
-            await Navigate(0);
-        }));
-        Modal(fields);
+        var info = Stack(Center(Picture(work.Cover, 250, 176)), Center(Heading(work.Title, 24)), Center(Text(work.Media.Label + "  ·  " + ProgressText(work.Item), 14, Muted)));
+        if (work.Status.Length > 0) info.Add(Center(StatusTag(work.Status)));
+        if (work.Rating > 0) info.Add(Center(Heading($"★  {work.Rating}/10", 20, Yellow)));
+        foreach (string field in new[] { "authors", "genres", "game_platforms", "review" })
+            if (Optional(Value(work.Item, field)) is string value) info.Add(Text(value, 15));
+        if (!readOnly) info.Add(Button("Editar", async () => { await Navigation.PopModalAsync(); Edit(work); }, true));
+        Modal(info);
     }
     private void Modal(VerticalStackLayout fields)
     {
-        fields.Insert(0, Button("Voltar", async () => await Navigation.PopModalAsync()));
-        fields.Padding = 22;
-        fields.MaximumWidthRequest = 640;
-        var page = new ContentPage { BackgroundColor = Bg, Content = new ScrollView { Content = fields } };
+        var close = Link("←   Voltar", async () => await Navigation.PopModalAsync(), Cyan);
+        close.HorizontalOptions = LayoutOptions.Start;
+        fields.Insert(0, close);
+        fields.Spacing = 14;
+        fields.Padding = 20;
+        fields.WidthRequest = Math.Min(650, PageWidth);
+        var page = new ContentPage { SafeAreaEdges = SafeAreaEdges.All, BackgroundColor = Bg, Content = new ScrollView { Content = Center(fields) } };
         _ = Navigation.PushModalAsync(page);
-    }
-    private void Discover()
-    {
-        Header("Descobrir", "Encontre um título para adicionar à sua biblioteca.");
-        body.Add(KindTabs(1));
-        var media = kind;
-        var query = Field("Buscar " + media.Label.ToLower());
-        var status = Pick("Adicionar como", media.Statuses, "Wishlist");
-        var results = Stack();
-        async Task Add(SearchItem item)
-        {
-            if (Optional(item.Title) == null) throw new Exception("Digite o título.");
-            var row = new JsonObject { ["user_id"] = api.UserId, ["title"] = item.Title, ["status"] = status.SelectedItem?.ToString(), ["media_type"] = media.Type, [media.CoverField] = Optional(item.Cover) };
-            switch (media.Type)
-            {
-                case "game": row["game_name"] = item.Title; row["game_platforms"] = "PC"; break;
-                case "book": row["google_books_id"] = item.Id; row["authors"] = item.Author; row["total_pages"] = item.Pages; break;
-                default: row["omdb_id"] = item.Id; row["year"] = item.Year; break;
-            }
-            await api.Insert(media.Table, row);
-            kind = media;
-            ResetFilters();
-            await Navigate(0);
-        }
-        var find = Button("Buscar", async () =>
-        {
-            if (Optional(query.Text) == null) return;
-            results.Clear();
-            results.Add(Text("Buscando…", 14, Muted));
-            var found = await Catalog.Search(media, query.Text);
-            results.Clear();
-            if (found.Count == 0) results.Add(Text("Nenhum resultado. Tente outro título."));
-            else results.Add(Cards(found.Select(i => Poster(i.Title, i.Cover, i.Author ?? i.Year ?? "", "+ Adicionar", "", () => Add(i)))));
-        }, true);
-        query.Completed += (_, _) => ((IButtonController)find).SendClicked();
-        body.Add(Pair(query, find));
-        body.Add(Pair(Text("Adicionar como", 14, Muted), status));
-        body.Add(results);
-        var title = Field("Título");
-        var cover = Field("URL da capa (opcional)");
-        body.Add(Panel(Stack(Text("Cadastro manual", 18, bold: true), title, cover, Button("Adicionar à biblioteca", () => Add(new("manual-" + Guid.NewGuid(), title.Text?.Trim() ?? "", cover.Text, null))))));
     }
 }
