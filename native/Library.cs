@@ -8,7 +8,6 @@ internal partial class HubPage
 {
     private MediaKind? kind;
     private string filter = "Todos", search = "", order = "DATA ADICIONADO";
-    private int limit = 24;
     private static string Value(JsonNode? row, string field, string fallback = "") => Backend.Text(row, field, fallback);
     private static string RowId(JsonObject row) => Encode(Value(row, "id"));
     private static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
@@ -32,7 +31,7 @@ internal partial class HubPage
         else if (frame.Content is Label label) label.HorizontalTextAlignment = TextAlignment.Center;
         return frame;
     }
-    private void ResetFilters() { filter = "Todos"; search = ""; limit = 24; }
+    private void ResetFilters() { filter = "Todos"; search = ""; order = "DATA ADICIONADO"; }
     private static string ProgressText(JsonObject item)
     {
         if (item["current_season"] != null) return $"T{item["current_season"]} · Episódio {item["current_episode"] ?? 0}";
@@ -141,88 +140,6 @@ internal partial class HubPage
         var panel = Panel(banner, 0);
         panel.StrokeShape = new RoundRectangle { CornerRadius = wide ? 30 : 16 };
         return panel;
-    }
-    private async Task Library(int request)
-    {
-        var query = Field("Pesquisar...", search);
-        var searchBox = SearchBox(query);
-        searchBox.MaximumWidthRequest = 576;
-        var loading = new ActivityIndicator { Color = Cyan, IsRunning = true };
-        body.Add(loading);
-        var items = await Collection();
-        if (request != revision) return;
-        body.Remove(loading);
-        View Count(string title, string glyph, Color color, int number)
-        {
-            var info = Stack(Heading(number.ToString(), 14), Text(title, 9, Muted, true));
-            info.Spacing = 0;
-            return Panel(Center(Row(Icon(glyph, color), info)), new Thickness(18, 9));
-        }
-        var counts = Columns(2, [Count("PLATINAS", "\ue373", Yellow, items.Count(i => i.Platinum)), Count("ITENS", "\ue100", Blue, items.Count)]);
-        if (wide) body.Add(Pair(searchBox, counts));
-        else { body.Add(counts); body.Add(searchBox); }
-        if (wide) body.Add(Banner(account));
-        var types = new ContentView();
-        var filters = new ContentView();
-        var results = Stack();
-        var sort = Pick("Filtrar", ["DATA ADICIONADO", "DATA ANTIGA", "MELHOR AVALIAÇÃO", "PIOR AVALIAÇÃO", "A-Z", "Z-A"], order);
-        sort.FontSize = 12;
-        var add = Button("+   ADICIONAR NOVO ITEM", () => Go(1), true);
-        add.CornerRadius = wide ? 25 : 12;
-        add.HeightRequest = 48;
-        if (wide) body.Add(Pair(types, add)); else body.Add(types);
-        var sortBox = Row(Text("FILTRAR", 11, Muted, true), sort);
-        if (PageWidth > 1350) body.Add(Pair(filters, sortBox));
-        else { body.Add(filters); body.Add(sortBox); }
-        if (!wide) body.Add(add);
-        body.Add(results);
-        if (!wide) body.Add(Banner(account));
-        void Render()
-        {
-            results.Clear();
-            var matches = items.Where(i => (kind == null || i.Media == kind) && i.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                && (filter == "Todos" || Normalize(i.Status) == filter || filter == "Finalizado" && MediaKind.Done(i.Item)));
-            var list = (order switch
-            {
-                "DATA ANTIGA" => matches.OrderBy(i => i.Added),
-                "MELHOR AVALIAÇÃO" => matches.OrderByDescending(i => i.Rating),
-                "PIOR AVALIAÇÃO" => matches.OrderBy(i => i.Rating),
-                "A-Z" => matches.OrderBy(i => i.Title),
-                "Z-A" => matches.OrderByDescending(i => i.Title),
-                _ => matches
-            }).ToList();
-            var cards = list.Take(limit).Select(i => Poster(i)).ToList();
-            if (list.Count == 0) results.Add(Center(Text(items.Count == 0 ? "Biblioteca vazia" : "Nenhum item encontrado", 16, Muted)));
-            if (list.Count <= limit)
-            {
-                var expand = Panel(Stack(Icon("\ue13d", Cyan, 36), Center(Heading("Expandir", 18)), Center(Text("SUA COLEÇÃO", 11, Muted, true))));
-                expand.StrokeDashArray = new DoubleCollection { 5, 4 };
-                expand.MinimumHeightRequest = 220;
-                if (expand.Content is View label) label.VerticalOptions = LayoutOptions.Center;
-                cards.Add(Tap(expand, () => Go(1)));
-            }
-            results.Add(Cards(cards));
-            if (list.Count > limit) results.Add(Button("Mostrar mais", () => { limit += 24; Render(); return Task.CompletedTask; }));
-        }
-        void Controls()
-        {
-            var choices = Categories.Cast<MediaKind?>().Prepend(null);
-            var tabs = Panel(Strip(choices.Select(m => Tab(m?.Label.ToUpperInvariant() ?? "TODOS", m?.Icon ?? "\ue529", kind == m, () =>
-            {
-                kind = m; filter = "Todos"; limit = 24; Controls(); Render(); return Task.CompletedTask;
-            })).ToArray()), 4);
-            tabs.StrokeShape = new RoundRectangle { CornerRadius = 25 };
-            types.Content = tabs;
-            string[] statuses = kind?.Statuses ?? ["Wishlist", "Jogando", "Assistindo", "Lendo", "Finalizado", "Pausado", "Abandonado", "Platinado"];
-            filters.Content = Strip(statuses.Prepend("Todos").Select(s => Tab(s, "", filter == s, () =>
-            {
-                filter = s; limit = 24; Controls(); Render(); return Task.CompletedTask;
-            })).ToArray());
-        }
-        query.TextChanged += (_, e) => { search = e.NewTextValue ?? ""; limit = 24; Render(); };
-        sort.SelectedIndexChanged += (_, _) => { order = sort.SelectedItem?.ToString() ?? "DATA ADICIONADO"; Render(); };
-        Controls();
-        Render();
     }
     private int CardColumns => PageWidth switch { >= 1536 => 6, >= 1280 => 5, >= 1024 => 4, >= 640 => 3, _ => 2 };
     private Grid Cards(IEnumerable<View> views) => Columns(CardColumns, views, wide ? 22 : 12);

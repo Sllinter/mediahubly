@@ -139,15 +139,15 @@ internal partial class HubPage
         if (showingLanding && compact != (PageWidth < 900)) Landing();
         else if (signedIn && wide != (PageWidth >= 1024))
         {
-            if (selected is 0 or 4 or 6) _ = Navigate(selected);
+            if (selected is 4 or 6) _ = Navigate(selected);
             else ArrangeShell();
         }
     }
     private void ArrangeShell()
     {
         wide = PageWidth >= 1024;
-        body.Padding = wide ? new Thickness(32, 30, 32, 64) : new Thickness(14, 18, 14, 36);
-        body.Spacing = wide ? 26 : 16;
+        body.Padding = selected == 0 ? LibraryPadding() : wide ? new Thickness(32, 30, 32, 64) : new Thickness(14, 18, 14, 36);
+        body.Spacing = selected == 0 ? (PageWidth < 768 ? 16 : 32) : wide ? 26 : 16;
         body.MaximumWidthRequest = selected switch { 2 or 8 => 700, 5 or 7 => 860, 0 => 1920, _ => 1600 };
         shell.Clear();
         shell.RowDefinitions = new() { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) };
