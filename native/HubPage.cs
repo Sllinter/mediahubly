@@ -14,8 +14,13 @@ internal partial class HubPage : ContentPage
     private static readonly Color White = Color.FromArgb("#ffffff");
     private readonly Backend api = new();
     private readonly Grid shell = new();
-    private readonly VerticalStackLayout body = new() { Spacing = 18, Padding = new Thickness(20, 24) };
-    private readonly ScrollView scroll;
+    private sealed class SectionView : ScrollView
+    {
+        public VerticalStackLayout Body { get; } = new();
+        public SectionView() => Content = Body;
+    }
+    private SectionView scroll = new();
+    private VerticalStackLayout body => scroll.Body;
     private readonly VerticalStackLayout updateArea = new() { Spacing = 8 };
     private Button? guestUpdate;
     private AvailableUpdate? update;
@@ -25,7 +30,6 @@ internal partial class HubPage : ContentPage
     {
         SafeAreaEdges = SafeAreaEdges.All;
         BackgroundColor = Bg;
-        scroll = new ScrollView { Content = body };
         SizeChanged += (_, _) =>
         {
             ResizePage();
@@ -130,16 +134,19 @@ internal partial class HubPage : ContentPage
     {
         selected = index;
         int request = ++revision;
-        body.Clear();
+        // WinUI may never complete ScrollToAsync when already at the top.
+        // A fresh viewport starts at zero without delaying or clearing the next section.
+        scroll = new SectionView();
         ArrangeShell();
         try
         {
-            if (scroll.Handler != null) await scroll.ScrollToAsync(0, 0, false);
-            if (request != revision) return;
             if (account == null)
             {
+                var loading = new ActivityIndicator { IsRunning = true, Color = Cyan };
+                body.Add(loading);
                 var loaded = (await api.Select("profiles", "select=*&id=eq." + api.UserId)).FirstOrDefault();
                 if (request != revision) return;
+                body.Remove(loading);
                 account = loaded ?? new JsonObject();
                 ArrangeShell();
             }
@@ -159,6 +166,7 @@ internal partial class HubPage : ContentPage
         catch (Exception e)
         {
             if (request != revision) return;
+            body.Clear();
             body.Children.Add(Panel(Stack(Text("Não foi possível carregar esta seção", 16, bold: true), Text(e.Message, 13, Muted), Button("Tentar novamente", () => Navigate(index), true))));
         }
     }
