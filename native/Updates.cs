@@ -7,7 +7,12 @@ internal record AvailableUpdate(string Version, string Notes, string Name, strin
 
 internal static class Updates
 {
+#if WINDOWS
+    // Unpackaged WinUI can retain a previous manifest version in AppInfo after an incremental build.
+    public static string Installed { get; } = typeof(Updates).Assembly.GetName().Version!.ToString(3);
+#else
     public static string Installed => AppInfo.Current.Version.ToString(3);
+#endif
     private const string Repository = "Sllinter/mediahubly";
 #if ANDROID
     public const string AssetName = "MediaHubly-Android.apk";

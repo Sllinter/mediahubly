@@ -43,6 +43,7 @@ Section
     WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
     WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\app\MediaHubly.exe"
     WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+    SetOutPath "$INSTDIR\app"
     CreateShortcut "$SMPROGRAMS\MediaHubly.lnk" "$INSTDIR\app\MediaHubly.exe"
     CreateShortcut "$DESKTOP\MediaHubly.lnk" "$INSTDIR\app\MediaHubly.exe"
     RMDir /r "$INSTDIR\previous"

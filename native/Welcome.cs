@@ -84,7 +84,7 @@ internal partial class HubPage
         if (PageWidth > 440) actions.Add(BlueButton("Criar minha conta", Register));
         actions.VerticalOptions = LayoutOptions.Center;
         top.Add(actions, 2);
-        content.Add(Stack(top, new BoxView { HeightRequest = 1, Color = Line }));
+        content.Add(Stack(top, new BoxView { HeightRequest = 1, Color = Line }, GuestUpdateButton()));
         var eyebrow = Panel(Heading("✦   FILMES, SÉRIES, JOGOS E LIVROS", 10, Ink), new Thickness(13, 8));
         eyebrow.BackgroundColor = Yellow;
         eyebrow.Rotation = -1;
@@ -130,6 +130,13 @@ internal partial class HubPage
         content.Add(Center(UpdateLink()));
         page.Content = content;
         Content = page;
+    }
+    private Button GuestUpdateButton()
+    {
+        // WinUI cannot show a dialog while the first page is still attaching to its XamlRoot.
+        guestUpdate = Center(Button("", ShowUpdate, true));
+        RenderUpdateBanner();
+        return guestUpdate;
     }
     private Button UpdateLink() => Link("MediaHubly " + Updates.Installed + "  ·  Verificar atualização", async () => { await CheckUpdate(true); if (update != null) await ShowUpdate(); }, Muted, 12);
     private void Auth(bool signup = false, bool recovery = false, string address = "")
@@ -177,6 +184,7 @@ internal partial class HubPage
             }
             else await api.Login(email.Text.Trim(), password.Text);
             signedIn = true;
+            guestUpdate = null;
             Background = Bg;
             await Navigate(6);
         });
@@ -187,7 +195,7 @@ internal partial class HubPage
         var stripe = new BoxView { HeightRequest = 4, Background = Gradient("#00A3FF", "#00E0FF", "#0066FF") };
         var card = Panel(Stack(stripe, form), 0);
         var back = Link(signup || recovery ? "Entrar" : "Cadastre-se", () => { Auth(!signup && !recovery, false, email.Text); return Task.CompletedTask; }, Cyan);
-        var content = Stack(Center(Tap(Brand(), () => { Landing(); return Task.CompletedTask; })), title, intro, card,
+        var content = Stack(Center(Tap(Brand(), () => { Landing(); return Task.CompletedTask; })), title, intro, GuestUpdateButton(), card,
             Center(Row(Text(signup || recovery ? "Já tem uma conta?" : "Não tem uma conta?", 14, Muted), back)), Center(UpdateLink()));
         content.Spacing = 16;
         content.Padding = new Thickness(18, 34);

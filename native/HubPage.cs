@@ -17,6 +17,7 @@ internal partial class HubPage : ContentPage
     private readonly VerticalStackLayout body = new() { Spacing = 18, Padding = new Thickness(20, 24) };
     private readonly ScrollView scroll;
     private readonly VerticalStackLayout updateArea = new() { Spacing = 8 };
+    private Button? guestUpdate;
     private AvailableUpdate? update;
     private bool started, signedIn, wide, downloading;
     private int selected, revision;
@@ -168,12 +169,17 @@ internal partial class HubPage : ContentPage
             update = await Updates.Check();
             RenderUpdateBanner();
             if (manual && update is null) await DisplayAlertAsync("Atualizações", "Você já tem a versão mais recente.", "OK");
-            else if (!signedIn && update != null && !manual) await ShowUpdate();
         }
         catch (Exception e) { if (manual) await DisplayAlertAsync("Atualizações", e.Message, "OK"); }
     }
     private void RenderUpdateBanner()
     {
+        if (guestUpdate != null)
+        {
+            if (update != null) guestUpdate.Text = $"Atualizar para {update.Version} · Ver novidades";
+            guestUpdate.IsVisible = update != null;
+        }
+        if (!signedIn) return;
         updateArea.Children.Clear();
         updateArea.IsVisible = update != null;
         if (update != null) updateArea.Children.Add(Panel(Stack(Text("Nova versão disponível · " + update.Version, 16, Cyan, true), Button("Atualizar · ver novidades", ShowUpdate, true))));

@@ -28,6 +28,8 @@ try {
     $env:MH_KEY_PASSWORD = $previous
 }
 dotnet publish $project -c Release -f net10.0-windows10.0.19041.0 -o $windows
+$builtVersion = [Reflection.AssemblyName]::GetAssemblyName("$windows\MediaHubly.dll").Version.ToString(3)
+if ($builtVersion -ne $version) { throw "Versão do aplicativo ($builtVersion) diferente da versão do instalador ($version)." }
 & $MakeNsis /V2 "/DSOURCE=$windows" "/DDEST=$build" "/DVERSION=$version" "$PSScriptRoot\Windows.nsi"
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item -LiteralPath $apk, "$build\MediaHubly-Windows-x64-Setup.exe" -Destination $out -Force
