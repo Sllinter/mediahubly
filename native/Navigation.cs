@@ -18,7 +18,6 @@ internal partial class HubPage
     {
         var label = Text(content, size, color, true);
         label.FontFamily = "Black";
-        label.CharacterSpacing = -size * .035;
         return label;
     }
     private static T Center<T>(T view) where T : View

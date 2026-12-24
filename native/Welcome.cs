@@ -98,7 +98,6 @@ internal partial class HubPage
             new Span {Text="assiste, joga e lê.",FontFamily="Black",FontSize=size,TextColor=Blue}
         }
         };
-        headline.CharacterSpacing = -size * .05;
         var description = Text("Monte sua biblioteca, registre o progresso e marque o que você já terminou ou ainda quer começar.", compact ? 16 : 18, Color.FromArgb("#aab5c6"));
         description.LineHeight = 1.46;
         var start = BlueButton("Criar conta grátis   →", Register);
