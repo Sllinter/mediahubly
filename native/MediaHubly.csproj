@@ -10,8 +10,8 @@
     <MauiXamlInflator>SourceGen</MauiXamlInflator>
     <ApplicationTitle>MediaHubly</ApplicationTitle>
     <ApplicationId>com.mediahubly.nativeapp</ApplicationId>
-    <ApplicationDisplayVersion>2.2.2</ApplicationDisplayVersion>
-    <ApplicationVersion>11</ApplicationVersion>
+    <ApplicationDisplayVersion>2.2.3</ApplicationDisplayVersion>
+    <ApplicationVersion>12</ApplicationVersion>
     <WindowsPackageType>None</WindowsPackageType>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">26.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
@@ -27,6 +27,8 @@
     <PublishTrimmed>false</PublishTrimmed>
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <RunAOTCompilation>false</RunAOTCompilation>
+    <!-- Register JNI callbacks at runtime. Untrimmed Release builds omitted MauiApplication.n_onCreate from the generated marshal table. -->
+    <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
   </PropertyGroup>
   <ItemGroup>
