@@ -13,6 +13,9 @@ internal readonly record struct LibraryLayout(double WindowWidth)
     public double CellWidth(double width) => Math.Max(1, (width - (Columns - 1) * Gap) / Columns);
     public double CoverHeight(double width) => (CellWidth(width) - 2) * 4 / 3;
     public double RowHeight(double width) => Math.Max(Small ? 220 : 350, CoverHeight(width) + (Small ? 82 : 106));
+    // One partial row plus a buffer row on each side. Consecutive indices never share a slot.
+    public int Capacity(double width, double viewport) => Columns * ((int)Math.Ceiling(viewport / (RowHeight(width) + Gap)) + 3);
+    public static int Slot(int position, int capacity) => position % capacity;
     public double Height(double width, int count) => Math.Max(0, ((count + Columns - 1) / Columns) * (RowHeight(width) + Gap) - Gap);
 
     public (int Start, int End) Visible(double width, int count, double offset, double viewport)
@@ -34,10 +37,19 @@ internal static class LibraryRules
         var other => other
     };
 
-    public static bool Matches(string status, string choice)
+    public static bool Matches(string status, string choice) => MatchesBadge(Badge(status), choice.ToUpperInvariant());
+    public static bool MatchesBadge(string label, string choice) =>
+        choice == "TODOS" || label == choice
+        || choice == "FINALIZADO" && label is "ZERADO" or "ASSISTIDO" or "LIDO" or "PLATINADO";
+
+    public static string Thumbnail(string source)
     {
-        var label = Badge(status);
-        return choice == "Todos" || label == choice.ToUpperInvariant()
-            || choice == "Finalizado" && label is "ZERADO" or "ASSISTIDO" or "LIDO" or "PLATINADO";
+        const string tmdb = "https://image.tmdb.org/t/p/original/";
+        const string rawg = "https://media.rawg.io/media/";
+        if (source.StartsWith(tmdb, StringComparison.Ordinal))
+            return "https://image.tmdb.org/t/p/w500/" + source[tmdb.Length..];
+        if (source.StartsWith(rawg, StringComparison.Ordinal) && !source.StartsWith(rawg + "resize/", StringComparison.Ordinal))
+            return rawg + "resize/420/-/" + source[rawg.Length..];
+        return source;
     }
 }

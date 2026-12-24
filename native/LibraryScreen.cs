@@ -4,7 +4,7 @@ namespace MediaHubly;
 
 internal partial class HubPage
 {
-    private static readonly string[] LibraryOrders = ["DATA ADICIONADO", "DATA ANTIGA", "MELHOR AVALIAÇÃO", "PIOR AVALIAÇÃO", "A-Z", "Z-A"];
+    private static readonly string[] LibraryOrders = LibraryIndex<Work>.Orders;
     private Thickness LibraryPadding()
     {
         var layout = new LibraryLayout(PageWidth);
@@ -16,46 +16,106 @@ internal partial class HubPage
         var host = scroll;
         var loading = new ActivityIndicator { Color = Cyan, IsRunning = true };
         body.Add(loading);
-        var items = await Collection();
+        var (index, platinum) = await Task.Run(async () =>
+        {
+            var groups = await Task.WhenAll(Categories.Select(async media =>
+            {
+                var rows = await api.Library(media);
+                return rows.Select(row =>
+                {
+                    var item = new Work(media, row);
+                    return new LibraryEntry<Work>(item, media.Type, item.Title,
+                        LibraryRules.Badge(item.Status), item.Added, item.Rating);
+                });
+            }));
+            var entries = groups.SelectMany(group => group).OrderByDescending(i => i.Added).ToArray();
+            int count = entries.Count(i => i.Type == "game" && (i.Badge == "PLATINADO"
+                || (i.Badge is "ZERADO" or "FINALIZADO" && i.Rating == 10)));
+            return (new LibraryIndex<Work>(entries), count);
+        });
         if (request != revision) return;
         body.Remove(loading);
         var layout = new LibraryLayout(PageWidth);
-        var matches = new List<Work>();
-        var slots = new Dictionary<int, View>();
+        int[] matches = index.All;
         var canvas = new AbsoluteLayout();
         var controls = new VerticalStackLayout();
-        double previousWidth = 0;
+        LibraryTile?[] slots = [];
+        View? expand = null;
         int generation = 0;
+        double previousWidth = 0;
+        bool queued = false;
+        CancellationTokenSource? pending = null;
         (int Start, int End) visible = (-1, -1);
+        Action render = Draw;
 
         void Draw()
         {
+            queued = false;
             if (request != revision || canvas.Width <= 0 || host.Height <= 0) return;
-            var width = canvas.Width;
-            int count = matches.Count + 1; // Last slot is the "Expandir" card.
-            var height = layout.Height(width, count);
-            if (Math.Abs(canvas.HeightRequest - height) > .1) canvas.HeightRequest = height;
+            double width = canvas.Width;
+            int count = matches.Length + 1;
             var range = layout.Visible(width, count, host.ScrollY - canvas.Y, host.Height);
-            if (range == visible && Math.Abs(width - previousWidth) < .1) return;
+            int capacity = layout.Capacity(width, host.Height);
+            if (range == visible && capacity == slots.Length && Math.Abs(width - previousWidth) < .1) return;
             visible = range;
             previousWidth = width;
-            foreach (int key in slots.Keys.Where(k => k < range.Start || k >= range.End).ToArray())
+            double height = layout.Height(width, count);
+            if (Math.Abs(canvas.HeightRequest - height) > .1) canvas.HeightRequest = height;
+            if (capacity != slots.Length)
             {
-                canvas.Remove(slots[key]);
-                slots.Remove(key);
+                for (int j = capacity; j < slots.Length; j++)
+                    if (slots[j] is { } old) canvas.Remove(old.Root);
+                Array.Resize(ref slots, capacity);
             }
-            double step = layout.RowHeight(width) + layout.Gap;
+
+            double row = layout.RowHeight(width);
             double cell = layout.CellWidth(width);
+            // Yield between groups of newly constructed native controls, including on first load.
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool created = false, remaining = false;
             for (int i = range.Start; i < range.End; i++)
             {
-                if (!slots.TryGetValue(i, out var view))
+                View view;
+                if (i == matches.Length)
                 {
-                    view = i == matches.Count ? ExpandLibrary(layout) : LibraryCard(matches[i], layout);
-                    slots[i] = view;
-                    canvas.Add(view);
+                    if (expand == null) canvas.Add(expand = ExpandLibrary(layout));
+                    view = expand;
                 }
-                AbsoluteLayout.SetLayoutBounds(view, new Rect(i % layout.Columns * (cell + layout.Gap),
-                    i / layout.Columns * step, cell, layout.RowHeight(width)));
+                else
+                {
+                    int key = LibraryLayout.Slot(i, capacity);
+                    var tile = slots[key];
+                    if (tile == null)
+                    {
+                        if (created && System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds >= 7)
+                        {
+                            remaining = true;
+                            continue;
+                        }
+                        slots[key] = tile = LibraryCard(layout);
+                        canvas.Add(tile.Root);
+                        created = true;
+                    }
+                    tile.Show(i, index[matches[i]]);
+                    view = tile.Root;
+                }
+                var bounds = new Rect(i % layout.Columns * (cell + layout.Gap),
+                    i / layout.Columns * (row + layout.Gap), cell, row);
+                if (AbsoluteLayout.GetLayoutBounds(view) != bounds) AbsoluteLayout.SetLayoutBounds(view, bounds);
+                if (!view.IsVisible) view.IsVisible = true;
+            }
+            for (int key = 0; key < slots.Length; key++)
+            {
+                var tile = slots[key];
+                if (tile != null && (tile.Position < range.Start || tile.Position >= range.End
+                    || tile.Position >= matches.Length || LibraryLayout.Slot(tile.Position, capacity) != key))
+                    tile.Hide();
+            }
+            if (expand != null && range.End != count) expand.IsVisible = false;
+            if (remaining)
+            {
+                visible = (-1, -1);
+                if (!queued) queued = host.Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(8), Draw);
             }
         }
 
@@ -63,31 +123,40 @@ internal partial class HubPage
         {
             if (request != revision) return;
             if (layout.Mobile && controls.Y >= 0)
-                controls.TranslationY = Math.Max(0, host.ScrollY - controls.Y);
-            Draw();
+            {
+                double y = Math.Max(0, host.ScrollY - controls.Y);
+                if (controls.TranslationY != y) controls.TranslationY = y;
+            }
+            if (queued) return;
+            if (canvas.Width > 0 && Math.Abs(canvas.Width - previousWidth) < .1
+                && slots.Length == layout.Capacity(canvas.Width, host.Height)
+                && visible == layout.Visible(canvas.Width, matches.Length + 1, host.ScrollY - canvas.Y, host.Height)) return;
+            queued = true;
+            if (!host.Dispatcher.Dispatch(render)) queued = false;
         }
 
-        void Refresh(bool resetPosition = true)
+        async Task Refresh(bool typing = false, bool resetPosition = true)
         {
             if (request != revision) return;
-            var rows = items.Where(i => (kind == null || kind == i.Media)
-                && i.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                && LibraryRules.Matches(i.Status, filter));
-            matches = (order switch
+            pending?.Cancel();
+            using var change = new CancellationTokenSource();
+            pending = change;
+            var token = change.Token;
+            try
             {
-                "DATA ANTIGA" => rows.OrderBy(i => i.Added),
-                "MELHOR AVALIAÇÃO" => rows.OrderByDescending(i => i.Rating),
-                "PIOR AVALIAÇÃO" => rows.OrderBy(i => i.Rating),
-                "A-Z" => rows.OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase),
-                "Z-A" => rows.OrderByDescending(i => i.Title, StringComparer.CurrentCultureIgnoreCase),
-                _ => rows
-            }).ToList();
-            slots.Clear();
-            canvas.Clear();
-            visible = (-1, -1);
-            if (resetPosition && controls.Y >= 0 && host.ScrollY > controls.Y + 1)
-                _ = host.ScrollToAsync(0, controls.Y, false);
-            Draw();
+                if (typing) await Task.Delay(140, token);
+                if (token.IsCancellationRequested || request != revision) return;
+                string media = kind?.Type ?? "", choice = filter, term = search, sort = order;
+                var result = await Task.Run(() => index.Query(media, choice, term, sort, token), token);
+                if (token.IsCancellationRequested || request != revision) return;
+                matches = result;
+                visible = (-1, -1);
+                if (resetPosition && controls.Y >= 0 && host.ScrollY > controls.Y + 1)
+                    _ = host.ScrollToAsync(0, controls.Y, false);
+                Scroll();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            finally { if (pending == change) pending = null; }
         }
 
         void Compose()
@@ -98,27 +167,32 @@ internal partial class HubPage
             host.Body.Padding = LibraryPadding();
             host.Body.Spacing = layout.Mobile ? 16 : 32;
             var query = Field("Pesquisar...", search);
-            var summary = LibrarySummary(query, items, layout);
+            var summary = LibrarySummary(query, index.All.Length, platinum, layout);
             var first = Stack(summary);
             first.Spacing = 16;
             if (!layout.Mobile) first.Add(LibraryBanner(layout));
             host.Body.Add(first);
-            controls = LibraryFilters(layout, () => { if (version == generation) Refresh(); });
+            controls = LibraryFilters(layout, () => { if (version == generation) _ = Refresh(); });
             host.Body.Add(controls);
+            slots = [];
+            expand = null;
+            visible = (-1, -1);
             canvas = new AbsoluteLayout { HeightRequest = 350 };
-            canvas.SizeChanged += (_, _) => Dispatcher.Dispatch(() => { if (version == generation) Scroll(); });
+            canvas.SizeChanged += (_, _) => { if (version == generation) Scroll(); };
             host.Body.Add(canvas);
             if (layout.Mobile) host.Body.Add(LibraryBanner(layout));
             query.TextChanged += (_, args) =>
             {
                 if (request != revision || version != generation) return;
                 search = args.NewTextValue ?? "";
-                Refresh();
+                _ = Refresh(typing: true);
             };
-            Refresh(false);
+            if (version == 1 && (kind != null || search.Length > 0 || filter != "Todos" || order != LibraryOrders[0]))
+                _ = Refresh(resetPosition: false);
         }
 
         host.Scrolled += (_, _) => Scroll();
+        host.Unloaded += (_, _) => { if (request != revision) pending?.Cancel(); };
         host.SizeChanged += (_, _) =>
         {
             if (request != revision || host.Width <= 0) return;
@@ -133,7 +207,7 @@ internal partial class HubPage
         Compose();
     }
 
-    private static View LibrarySummary(Entry query, List<Work> items, LibraryLayout layout)
+    private static View LibrarySummary(Entry query, int itemCount, int platinumCount, LibraryLayout layout)
     {
         var small = layout.Mobile;
         query.FontSize = small ? 14 : 16;
@@ -154,9 +228,8 @@ internal partial class HubPage
             group.Spacing = 8;
             return Panel(Center(group), new Thickness(small ? 12 : 20, small ? 8 : 12));
         }
-        var platinum = Count("PLATINAS", "\ue373", Color.FromArgb("#ffd700"), items.Count(i => i.Media.Type == "game" &&
-            (i.Status is "Platinum" or "Platinado" || i.Status is "Completed" or "Zerado" or "Finalizado" && i.Rating == 10)));
-        var total = Count("ITENS", "\ue100", Color.FromArgb("#00a3ff"), items.Count);
+        var platinum = Count("PLATINAS", "\ue373", Color.FromArgb("#ffd700"), platinumCount);
+        var total = Count("ITENS", "\ue100", Color.FromArgb("#00a3ff"), itemCount);
         if (small) return Stack(Columns(2, [platinum, total], 8), searchBox);
         var left = new Grid();
         searchBox.HorizontalOptions = LayoutOptions.Start;

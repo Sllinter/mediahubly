@@ -58,3 +58,4 @@ foreach (var (status, choice) in new[] { ("playing","Jogando"), ("Watching","Ass
 Check(LibraryRules.Matches("Platinum", "Platinado") && !LibraryRules.Matches("Zerado", "Platinado"), "Platinum");
 Check(LibraryRules.Matches("", "Todos"), "Unclassified");
 Console.WriteLine($"OK · {cases.Length} widths · 3 viewport heights · up to 10,001 cards · status aliases");
+LibraryPerformance.Run();
