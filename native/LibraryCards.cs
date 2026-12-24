@@ -50,9 +50,10 @@ internal partial class HubPage
         if (request == revision) await Navigate(0);
     }
 
-    private sealed class LibraryTile(View root, Action<LibraryEntry<Work>> bind, Action clear)
+    private sealed class LibraryTile(View root, LibraryCover image, Action<LibraryEntry<Work>> bind, Action clear)
     {
         public View Root { get; } = root;
+        public LibraryCover Cover { get; } = image;
         public int Position { get; private set; } = -1;
         private Work? item;
 
@@ -74,7 +75,7 @@ internal partial class HubPage
         }
     }
 
-    private LibraryTile LibraryCard(LibraryLayout layout)
+    private LibraryTile LibraryCard(LibraryLayout layout, CoverQueue<LibraryCover.Ready> covers)
     {
         Work work = null!; // Bound before the slot becomes interactive.
         bool small = layout.Small;
@@ -82,7 +83,7 @@ internal partial class HubPage
         var frame = new Grid { BackgroundColor = Color.FromArgb("#0d0f14"), IsClippedToBounds = true };
         var icon = Icon("", Color.FromArgb("#374151"), small ? 48 : 64);
         frame.Add(icon);
-        var image = new Image { Aspect = Aspect.AspectFill, BackgroundColor = Color.FromArgb("#0d0f14") };
+        var image = new LibraryCover { InputTransparent = true };
         frame.Add(image);
         var badgeText = Heading("", small ? 8 : 10);
         var badge = Panel(badgeText, new Thickness(small ? 8 : 12, small ? 2 : 4));
@@ -221,7 +222,6 @@ internal partial class HubPage
         void Clear()
         {
             resetHover?.Invoke();
-            image.Source = null;
             if (card.Scale != 1) { card.CancelAnimations(); card.Scale = 1; }
         }
 
@@ -249,11 +249,8 @@ internal partial class HubPage
                 "PAUSADO" => "#ff9900", "ABANDONADO" => "#ef4444",
                 "PLATINADO" => "#ffd700", "WISHLIST" => "#1a1d26", _ => "#6b7280"
             });
-            string url = Value(work.Item, "image_url", Value(work.Item, "image", work.Cover));
-            if (Uri.TryCreate(LibraryRules.Thumbnail(url), UriKind.Absolute, out var uri) && uri.Scheme == "https")
-                image.Source = new UriImageSource { Uri = uri, CachingEnabled = true, CacheValidity = TimeSpan.FromDays(7) };
-            image.IsVisible = image.Source != null;
+            image.Bind(entry.Cover, covers);
         }
-        return new LibraryTile(card, Bind, Clear);
+        return new LibraryTile(card, image, Bind, () => { image.Clear(); Clear(); });
     }
 }

@@ -13,17 +13,37 @@ internal readonly record struct LibraryLayout(double WindowWidth)
     public double CellWidth(double width) => Math.Max(1, (width - (Columns - 1) * Gap) / Columns);
     public double CoverHeight(double width) => (CellWidth(width) - 2) * 4 / 3;
     public double RowHeight(double width) => Math.Max(Small ? 220 : 350, CoverHeight(width) + (Small ? 82 : 106));
-    // One partial row plus a buffer row on each side. Consecutive indices never share a slot.
-    public int Capacity(double width, double viewport) => Columns * ((int)Math.Ceiling(viewport / (RowHeight(width) + Gap)) + 3);
+    // Reserve two rows on both sides. Image lookahead is independent of the native view pool.
+    public int Capacity(double width, double viewport) => Columns * ((int)Math.Ceiling(viewport / (RowHeight(width) + Gap)) + 5);
     public static int Slot(int position, int capacity) => position % capacity;
     public double Height(double width, int count) => Math.Max(0, ((count + Columns - 1) / Columns) * (RowHeight(width) + Gap) - Gap);
 
     public (int Start, int End) Visible(double width, int count, double offset, double viewport)
     {
         var step = RowHeight(width) + Gap;
-        var first = Math.Max(0, (int)Math.Floor(offset / step) - 1);
-        var last = Math.Max(0, (int)Math.Ceiling((offset + viewport) / step) + 1);
+        var first = Math.Max(0, (int)Math.Floor(offset / step) - 2);
+        var last = Math.Max(0, (int)Math.Ceiling((offset + viewport) / step) + 2);
         return (Math.Min(count, first * Columns), Math.Min(count, last * Columns));
+    }
+
+    public IEnumerable<int> CoverOrder(double width, int count, double offset, double viewport, bool forward)
+    {
+        if (count <= 0) yield break;
+        var step = RowHeight(width) + Gap;
+        int rows = (count + Columns - 1) / Columns;
+        int first = Math.Clamp((int)Math.Floor(offset / step), 0, rows - 1);
+        int last = Math.Clamp((int)Math.Ceiling((offset + viewport) / step), first + 1, rows);
+        for (int i = first * Columns; i < Math.Min(count, last * Columns); i++) yield return i;
+        for (int distance = 1; distance <= 8; distance++)
+        {
+            int ahead = last - 1 + distance, behind = first - distance;
+            for (int side = 0; side < (distance <= 4 ? 2 : 1); side++)
+            {
+                int row = forward == (side == 0) ? ahead : behind;
+                if (row < 0 || row >= rows) continue;
+                for (int i = row * Columns; i < Math.Min(count, (row + 1) * Columns); i++) yield return i;
+            }
+        }
     }
 }
 

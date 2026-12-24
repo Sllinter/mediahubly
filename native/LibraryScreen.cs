@@ -24,8 +24,9 @@ internal partial class HubPage
                 return rows.Select(row =>
                 {
                     var item = new Work(media, row);
+                    var cover = Value(row, "image_url", Value(row, "image", item.Cover));
                     return new LibraryEntry<Work>(item, media.Type, item.Title,
-                        LibraryRules.Badge(item.Status), item.Added, item.Rating);
+                        LibraryRules.Badge(item.Status), item.Added, item.Rating, LibraryRules.Thumbnail(cover));
                 });
             }));
             var entries = groups.SelectMany(group => group).OrderByDescending(i => i.Added).ToArray();
@@ -40,6 +41,15 @@ internal partial class HubPage
         var canvas = new AbsoluteLayout();
         var controls = new VerticalStackLayout();
         LibraryTile?[] slots = [];
+        bool android = DeviceInfo.Current.Platform == DevicePlatform.Android;
+        var covers = new CoverQueue<LibraryCover.Ready>(android ? 4 : 6, (android ? 36L : 80L) * 1024 * 1024,
+            LibraryCover.Prepare, (key, bitmap) =>
+            {
+                if (request != revision) return;
+                foreach (var tile in slots) tile?.Cover.Supply(key, bitmap);
+            }, MainThread.BeginInvokeOnMainThread);
+        double plannedY = double.NegativeInfinity;
+        (int Start, int End) planned = (-1, -1);
         View? expand = null;
         int generation = 0;
         double previousWidth = 0;
@@ -58,6 +68,14 @@ internal partial class HubPage
             int capacity = layout.Capacity(width, host.Height);
             if (range == visible && capacity == slots.Length && Math.Abs(width - previousWidth) < .1) return;
             visible = range;
+            if (range != planned || Math.Abs(previousWidth - width) >= .1)
+            {
+                bool forward = host.ScrollY >= plannedY;
+                plannedY = host.ScrollY;
+                planned = range;
+                var order = layout.CoverOrder(width, matches.Length, host.ScrollY - canvas.Y, host.Height, forward);
+                covers.Plan(order.Select(i => index[matches[i]].Cover));
+            }
             previousWidth = width;
             double height = layout.Height(width, count);
             if (Math.Abs(canvas.HeightRequest - height) > .1) canvas.HeightRequest = height;
@@ -92,7 +110,7 @@ internal partial class HubPage
                             remaining = true;
                             continue;
                         }
-                        slots[key] = tile = LibraryCard(layout);
+                        slots[key] = tile = LibraryCard(layout, covers);
                         canvas.Add(tile.Root);
                         created = true;
                     }
@@ -150,6 +168,7 @@ internal partial class HubPage
                 var result = await Task.Run(() => index.Query(media, choice, term, sort, token), token);
                 if (token.IsCancellationRequested || request != revision) return;
                 matches = result;
+                planned = (-1, -1);
                 visible = (-1, -1);
                 if (resetPosition && controls.Y >= 0 && host.ScrollY > controls.Y + 1)
                     _ = host.ScrollToAsync(0, controls.Y, false);
@@ -175,6 +194,7 @@ internal partial class HubPage
             controls = LibraryFilters(layout, () => { if (version == generation) _ = Refresh(); });
             host.Body.Add(controls);
             slots = [];
+            planned = (-1, -1);
             expand = null;
             visible = (-1, -1);
             canvas = new AbsoluteLayout { HeightRequest = 350 };
@@ -192,7 +212,12 @@ internal partial class HubPage
         }
 
         host.Scrolled += (_, _) => Scroll();
-        host.Unloaded += (_, _) => { if (request != revision) pending?.Cancel(); };
+        host.Unloaded += (_, _) =>
+        {
+            if (request == revision) return;
+            pending?.Cancel();
+            covers.Stop();
+        };
         host.SizeChanged += (_, _) =>
         {
             if (request != revision || host.Width <= 0) return;

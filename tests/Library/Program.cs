@@ -33,7 +33,7 @@ foreach (var (window, columns, gap, inset) in cases)
             {
                 var (start, end) = layout.Visible(width, count, y, viewport);
                 Check(start >= 0 && end <= count && end > start, $"Visible {window}, {count}, {y}");
-                Check(end - start <= (Math.Ceiling(viewport / step) + 3) * columns, "Overscan");
+                Check(end - start <= layout.Capacity(width, viewport), "Overscan");
                 for (int i = 0; i < count; i += columns)
                 {
                     double top = i / columns * step;
@@ -59,3 +59,4 @@ Check(LibraryRules.Matches("Platinum", "Platinado") && !LibraryRules.Matches("Ze
 Check(LibraryRules.Matches("", "Todos"), "Unclassified");
 Console.WriteLine($"OK · {cases.Length} widths · 3 viewport heights · up to 10,001 cards · status aliases");
 LibraryPerformance.Run();
+await CoverTests.Run();

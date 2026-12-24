@@ -1,7 +1,7 @@
 namespace MediaHubly;
 
 // One snapshot per visit to the library. The full item stays available for details and editing.
-internal readonly record struct LibraryEntry<T>(T Item, string Type, string Title, string Badge, DateTime Added, double Rating);
+internal readonly record struct LibraryEntry<T>(T Item, string Type, string Title, string Badge, DateTime Added, double Rating, string Cover = "");
 
 internal sealed class LibraryIndex<T>
 {

@@ -9,6 +9,7 @@ public static class MauiProgram
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()
+            .ConfigureMauiHandlers(handlers => handlers.AddHandler<LibraryCover, LibraryCover.CoverHandler>())
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("lucide.ttf", "Lucide");
